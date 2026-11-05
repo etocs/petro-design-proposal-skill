@@ -1,18 +1,45 @@
+<h1 align="center">石油工程设计大赛方案编写 Skill</h1>
+
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white">
+  <img alt="python-docx" src="https://img.shields.io/badge/python--docx-1.1-2E5E8C">
+  <img alt="matplotlib" src="https://img.shields.io/badge/matplotlib-3.7-11557C?logo=matplotlib&logoColor=white">
+  <img alt="NumPy" src="https://img.shields.io/badge/NumPy-1.24-013243?logo=numpy&logoColor=white">
+  <img alt="Pillow" src="https://img.shields.io/badge/Pillow-10.x-8A2BE2">
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%2B%20Word-0078D4?logo=windows&logoColor=white">
+  <img alt="License" src="https://img.shields.io/github/license/etocs/petro-design-proposal-skill">
+  <img alt="Last commit" src="https://img.shields.io/github/last-commit/etocs/petro-design-proposal-skill">
+</p>
+
+<p align="center">面向中国石油工程设计大赛综合组 / 单项组的方案编制技能包。</p>
+
 ## 项目介绍 📚
 
-做这个的起因很简单：综合组方案最容易出问题的不是算不出来，而是四个专业各写各的——油藏说 12 口井，钻井按 10 口设计，地面又按 20 口算规模；图号重复、正文引用一张根本不存在的图；每章排版不一样，目录页码对不上。网上能找到的模板大多只给大纲，真到排版、编号和交叉引用还是得手工改。
+这个 skill 把方案设计文档的编制过程拆成五段：数据卡、章节蓝图、图表、Word 装配、质检。每段对应一个脚本或一份清单，覆盖从赛题资料整理到成稿导出的完整流程。
 
-所以我把流程拆成五段：数据卡 → 章节蓝图 → 图表 → Word 装配 → 质检。能脚本化的都写成脚本，需要工程判断的部分留给人。
+适用于综合组（油气藏、钻完井、采油气、地面、HSE、经济评价）和单项组（四项中任选一项）的方案设计。
 
-这个 skill 主要做这些事：
+## 功能 ⚙️
 
-- **综合组 / 单项组**：综合组按 6 章 + 附录组织；单项组覆盖油藏、钻完井、采油气、地面四个方向。
-- **官方格式**：大赛封面、作品说明、自动目录、每章独立页眉、1.25 倍行距、三线表、图表公式分章编号。
-- **工程配图**：24 类 Origin 风格图，井网、井身结构、三压力、井眼轨迹、相渗、管网、现金流都在里面。
-- **仿真图件**：15 类数值模拟风格图，包括三维地质模型、压力场、裂缝网络、分段酸压、井周应力、微地震、历史拟合。
-- **结构骨架**：`fullbook.py` 铺出 6 章、100+ 节、300+ 图表的蓝图，正文按赛题资料补写。
-- **编号与引用质检**：`check_docx.py` 查图表重复/缺号、正文引用不存在、标题跳级、图表密度、图片超版心。
-- **文风检查**：`check_style.py` 查“本节依据……”“综上……”“从全生命周期看……”这类模板句，要求 AI 腔计数 ≤10、重复段落为 0。
+- **组别适配**：综合组按 6 章 + 附录组织；单项组覆盖油藏、钻完井、采油气、地面四个方向。
+- **官方格式**：生成大赛封面、作品说明、自动目录、每章独立页眉、1.25 倍行距、三线表，以及图表公式的分章编号。
+- **工程配图**：提供 24 类 Origin 风格图，包括井网、井身结构、三压力、井眼轨迹、相渗、管网、现金流等。
+- **仿真图件**：提供 15 类数值模拟风格图，包括三维地质模型、压力场、饱和度场、裂缝网络、分段酸压、井周应力、微地震、历史拟合等。
+- **结构生成**：`fullbook.py` 生成 6 章、100+ 节、300+ 图表的蓝图骨架，正文按赛题资料补写。
+- **编号与引用质检**：`check_docx.py` 检查图表重复/缺号、正文引用不存在、标题跳级、图表密度、图片超版心、表格列数。
+- **文风检查**：`check_style.py` 检查“本节依据……”“综上……”“从全生命周期看……”等模板句，统计 AI 腔与重复段落。
+- **PDF 与页面检查**：`render_check.py` 在 Windows + Word 环境下更新目录、导出 PDF，并渲染指定页面为 PNG。
+
+## 技术栈 🧰
+
+| 模块 | 选型 | 用途 |
+|---|---|---|
+| 运行环境 | Python 3.8+ | 脚本与蓝图处理 |
+| 文档装配 | `python-docx` + OOXML | 封面、分节页眉、自动目录、三线表、图表编号 |
+| 绘图 | `matplotlib` + `NumPy` | Origin 风格图、压力/饱和度场、裂缝网络、经济曲线 |
+| 图像处理 | `Pillow` | 标题字号适配、图片尺寸与像素检查 |
+| 文档导出 | `pywin32` + Microsoft Word | 更新域、导出 PDF、页面截图 |
+| 技能协议 | Qoder Skill | `SKILL.md` + `references/` + `scripts/` + `assets/` |
 
 ## 安装 🛠️
 
@@ -43,7 +70,7 @@ python petro-design-proposal/scripts/check_docx.py 方案.docx
 # 5. 文风质检
 python petro-design-proposal/scripts/check_style.py 方案.docx
 
-# 6. 更新目录、导出 PDF、渲染页面（Windows + Word）
+# 6. 更新目录、导出 PDF、渲染页面
 python petro-design-proposal/scripts/render_check.py 方案.docx --pages 1-12
 ```
 
@@ -75,33 +102,16 @@ petro-design-proposal/
     └── blueprint.example.json   # 最小可运行示例
 ```
 
-## 技术栈 🧰
-
-| 模块 | 选型 | 用途 |
-|---|---|---|
-| 运行环境 | Python 3.8+ | 脚本与蓝图处理 |
-| 文档装配 | `python-docx` + OOXML | 封面、分节页眉、自动目录、三线表、图表编号 |
-| 绘图 | `matplotlib` + `NumPy` | Origin 风格图、压力/饱和度场、裂缝网络、经济曲线 |
-| 图像处理 | `Pillow` | 标题字号适配、图片尺寸与像素检查 |
-| 文档导出 | `pywin32` + Microsoft Word | 更新域、导出 PDF、页面截图（可选） |
-| 技能协议 | Qoder Skill | `SKILL.md` + `references/` + `scripts/` + `assets/` |
-
-安装依赖：
+## 环境依赖 🔧
 
 ```bash
 pip install python-docx matplotlib numpy pillow pywin32
 ```
 
-字体用宋体、黑体、Times New Roman。Windows 自带；macOS/Linux 需要自己装同名或替代字体。
-
-## 几个注意点 📢
-
-1. **`fullbook.py` 只铺结构**，不替你写 500 页正文。正文得按 `references/writing-style.md` 写，`check_style.py` 会拦住模板腔。
-2. **图是 matplotlib 重绘的**，不是 Petrel / CMG / Meyer / PipePhase 的原始截图。正式提交前用软件导图替换，并在图注里写清软件、版本和关键参数。
-3. **`render_check.py` 依赖 Windows + Word**。没有 Word 就跳过这一步，手动导出 PDF 检查。
-4. **页数靠附录数据撑**。综合组 450–550 页应该是逐井、逐段、计算附录，不是把同一段话复制一百遍。
-5. **仓库不含赛题数据、参赛成稿和队伍信息**，示例蓝图是合成数据。赛题 PDF、附表、成稿都留在本地。
+字体使用宋体、黑体、Times New Roman。图件由 `matplotlib` 按计算结果生成，也可以在蓝图里用 `path` 引用 Petrel、CMG、Meyer、PipePhase 等软件导出的图片。
 
 ## 许可 📄
 
-没加开源许可证。需要复用、修改或再分发，先补一份 LICENSE。
+本项目采用 [MIT License](LICENSE)。
+
+Copyright (c) 2026 etocs
