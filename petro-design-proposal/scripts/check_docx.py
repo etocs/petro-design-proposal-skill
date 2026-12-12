@@ -6,7 +6,8 @@
 退出码 1 表示存在 ERROR。
 """
 import argparse
-import os
+import json
+from collections import Counter
 import re
 import sys
 
@@ -39,14 +40,25 @@ class Report:
     def info(self, where, msg):
         self.add("INFO", where, msg)
 
-    def dump(self):
+    def dump(self, as_json=False):
         order = {"ERROR": 0, "WARN": 1, "INFO": 2}
         self.items.sort(key=lambda x: order[x[0]])
         n = {"ERROR": 0, "WARN": 0, "INFO": 0}
         for lv, where, msg in self.items:
             n[lv] += 1
-            print("[%s] %s: %s" % (lv, where, msg))
-        print("\n汇总: ERROR %d, WARN %d, INFO %d" % (n["ERROR"], n["WARN"], n["INFO"]))
+            if not as_json:
+                print("[%s] %s: %s" % (lv, where, msg))
+        if as_json:
+            payload = {
+                "counts": n,
+                "items": [
+                    {"level": level, "where": where, "message": msg}
+                    for level, where, msg in self.items
+                ],
+            }
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            print("\n汇总: ERROR %d, WARN %d, INFO %d" % (n["ERROR"], n["WARN"], n["INFO"]))
         return n["ERROR"]
 
 
@@ -57,6 +69,7 @@ def para_text(p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("docx")
+    ap.add_argument("--json", action="store_true", help="输出机器可读的 JSON 质检报告")
     args = ap.parse_args()
     doc = Document(args.docx)
     rep = Report()
@@ -124,33 +137,42 @@ def main():
                 if not ind and flc in (None, "0"):
                     body_no_indent += 1
 
-        m = FIG_RE.match(t)
+        # 正文“图1.1显示……”是引用，不是题注。装配器使用专用样式；
+        # Word 内置题注及手工双空格/制表符分隔的题注也可识别。
+        label = FIG_RE.match(t) or TAB_RE.match(t)
+        is_caption = label and (
+            style in ("Caption Fig", "Caption Tab", "Caption", "题注")
+            or not t[label.end():]
+            or t[label.end():].startswith(("  ", "\t", "　"))
+        )
+        m = FIG_RE.match(t) if is_caption else None
         if m:
             key = (m.group(1), int(m.group(2)))
             fig_caps.setdefault(key, []).append(t[:50])
             chap_figs[chapter] = chap_figs.get(chapter, 0) + 1
-        m = TAB_RE.match(t)
+        m = TAB_RE.match(t) if is_caption else None
         if m:
             key = (m.group(1), int(m.group(2)))
             tab_caps.setdefault(key, []).append(t[:50])
             chap_tabs[chapter] = chap_tabs.get(chapter, 0) + 1
 
         for m in REF_RE.finditer(t):
-            if FIG_RE.match(t) or TAB_RE.match(t):
+            if is_caption and m.start() == 0:
                 continue
             refs.append((m.group(1), m.group(2), int(m.group(3)), t[:50]))
 
     # ---------- 图表编号连续性 ----------
     for label, caps in (("图", fig_caps), ("表", tab_caps)):
         by_ch = {}
-        for (ch, n) in caps:
-            by_ch.setdefault(ch, []).append(n)
+        for (ch, n), occurrences in caps.items():
+            by_ch.setdefault(ch, []).extend([n] * len(occurrences))
         for ch, nums in by_ch.items():
             nums.sort()
-            dup = sorted({x for x in nums if nums.count(x) > 1})
+            counts = Counter(nums)
+            dup = sorted(x for x, count in counts.items() if count > 1)
             if dup:
                 rep.err("编号", "%s%s 章重复编号: %s" % (label, ch, dup))
-            gaps = [i for i in range(1, max(nums) + 1) if i not in nums]
+            gaps = [i for i in range(1, max(nums) + 1) if i not in counts]
             if gaps:
                 rep.err("编号", "%s%s 章缺号: %s" % (label, ch, gaps))
 
@@ -239,7 +261,7 @@ def main():
     if empty_sections:
         rep.warn("结构", "疑似空节/孤立标题 %d 处，如: %s" % (len(empty_sections), empty_sections[:3]))
 
-    errs = rep.dump()
+    errs = rep.dump(as_json=args.json)
     return 1 if errs else 0
 
 
