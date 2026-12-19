@@ -399,13 +399,71 @@ def resolve(text, numbering):
     if not isinstance(text, str):
         return text
     def rep(m):
-        kind, key = m.group(1), m.group(2)
-        if key in numbering.map:
-            return numbering.map[key]
-        if kind == "eq" and key in numbering.eq:
-            return numbering.eq[key]
-        return m.group(0)
+        return getattr(numbering, m[1]).get(m[2], m[0])
     return REF_RE.sub(rep, text)
+
+
+def crossref_report(spec):
+    """Audit body/appendix definitions and authored references in render order."""
+    definitions, uses, errors = {}, [], []
+    block_types = {"fig": "fig", "table": "tab", "eq": "eq"}
+    kind_fields = {"p": ("text",), "quote": ("text",), "bullets": ("items",),
+                   "fig": ("caption", "note"), "table": ("caption", "header", "rows", "note"),
+                   "callout": ("title", "text")}
+    def scan(value, path):
+        if isinstance(value, list):
+            for i, item in enumerate(value):
+                scan(item, "%s[%d]" % (path, i))
+        elif isinstance(value, str):
+            for match in REF_RE.finditer(value):
+                uses.append((match[1], match[2], path))
+            if "[[" in REF_RE.sub("", value):
+                errors.append("%s: 引用语法不完整或类型不正确" % path)
+    def objects(container, field, path):
+        values = container.get(field, [])
+        if not isinstance(values, list):
+            errors.append("%s.%s: 应为数组" % (path, field))
+            return
+        for i, value in enumerate(values):
+            here = "%s.%s[%d]" % (path, field, i)
+            if isinstance(value, dict):
+                yield value, here
+            else:
+                errors.append("%s: 应为对象" % here)
+    if not isinstance(spec, dict):
+        return {"targets": [], "references": 0, "errors": ["$: 应为蓝图对象"]}
+    for group in ("chapters", "appendix"):
+        for chap, where in objects(spec, group, "$"):
+            if group == "chapters" and chap.get("appendix"):
+                continue
+            for parent, path in list(objects(chap, "sections", where)) + [(chap, where)]:
+                for block, here in objects(parent, "blocks", path):
+                    typ = block.get("type")
+                    if not isinstance(typ, str):
+                        errors.append("%s.type: 应为字符串" % here)
+                        continue
+                    if typ in block_types:
+                        key = block.get("key")
+                        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+                            errors.append("%s.key: 缺少或无法引用的 key" % here)
+                        else:
+                            token = (block_types[typ], key)
+                            if token in definitions:
+                                errors.append("%s: %s:%s 重复，首次位于 %s" %
+                                              (here, token[0], key, definitions[token]))
+                            else:
+                                definitions[token] = here
+                    for field in kind_fields.get(typ, ()):
+                        scan(block.get(field), here + "." + field)
+    counts = {}
+    for kind, key, where in uses:
+        token = (kind, key)
+        counts[token] = counts.get(token, 0) + 1
+        if token not in definitions:
+            errors.append("%s: 未定义的引用 [[%s:%s]]" % (where, kind, key))
+    return {"targets": [{"kind": k, "key": key, "path": path,
+                         "uses": counts.get((k, key), 0)} for (k, key), path in definitions.items()],
+            "references": len(uses), "errors": errors}
 
 
 # ------------------------------------------------------------------ 文档骨架
@@ -439,10 +497,12 @@ class Builder:
             self.numbering.set_chapter(ch)
             for sec in chap.get("sections", []):
                 self._scan_blocks(sec.get("blocks", []))
+            self._scan_blocks(chap.get("blocks", []))
         for ap in self.spec.get("appendix", []):
             self.numbering.set_chapter(ap.get("letter", "A"))
             for sec in ap.get("sections", []):
                 self._scan_blocks(sec.get("blocks", []))
+            self._scan_blocks(ap.get("blocks", []))
 
     def _scan_blocks(self, blocks):
         for b in blocks:
@@ -820,7 +880,7 @@ class Builder:
         keep_with_next(p)
         p.add_run().add_picture(path, width=Cm(width))
         cap = self.doc.add_paragraph(style="Caption Fig")
-        text = b.get("caption", "")
+        text = resolve(b.get("caption", ""), self.numbering)
         lbl = self.numbering.fig.get(b.get("key"), "")
         r = cap.add_run(("%s  %s" % (lbl, text)).strip())
         set_run_font(r, size=CAP_PT)
@@ -841,7 +901,7 @@ class Builder:
             raise ValueError("表 %s 缺少 header" % b.get("key"))
         cap = self.doc.add_paragraph(style="Caption Tab")
         lbl = self.numbering.tab.get(b.get("key"), "")
-        r = cap.add_run(("%s  %s" % (lbl, b.get("caption", ""))).strip())
+        r = cap.add_run(("%s  %s" % (lbl, resolve(b.get("caption", ""), self.numbering))).strip())
         set_run_font(r, size=CAP_PT)
         keep_with_next(cap)
 
@@ -864,7 +924,7 @@ class Builder:
             p.paragraph_format.line_spacing = Pt(14)
             p.paragraph_format.space_before = Pt(1)
             p.paragraph_format.space_after = Pt(1)
-            r = p.add_run(str(h))
+            r = p.add_run(resolve(str(h), self.numbering))
             set_run_font(r, ea="黑体", size=10.5, bold=True)
         for i, row in enumerate(rows, 1):
             for j, val in enumerate(row):
@@ -937,9 +997,9 @@ class Builder:
         p.paragraph_format.space_before = Pt(4)
         p.paragraph_format.space_after = Pt(4)
         if b.get("title"):
-            r = p.add_run(b["title"] + "：")
+            r = p.add_run(resolve(b["title"], self.numbering) + "：")
             set_run_font(r, ea="黑体", size=10.5, bold=True)
-        r = p.add_run(b.get("text", ""))
+        r = p.add_run(resolve(b.get("text", ""), self.numbering))
         set_run_font(r, size=10.5)
         self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
@@ -974,14 +1034,27 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("blueprint")
     ap.add_argument("-o", "--output", default=None)
+    ap.add_argument("--check-refs", action="store_true", help="只输出蓝图交叉引用 JSON 报告，不生成 Word 或图片")
     args = ap.parse_args()
+    if args.check_refs and args.output:
+        ap.error("--check-refs 不支持 -o；可将 stdout 重定向为 JSON 文件")
     path = os.path.abspath(args.blueprint)
-    with open(path, "r", encoding="utf-8") as f:
-        spec = json.load(f)
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            spec = json.load(f)
+    except (ValueError, OSError) as exc:
+        if not args.check_refs:
+            raise
+        print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        return 2
+    if args.check_refs:
+        report = crossref_report(spec)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 1 if report["errors"] else 0
     out = args.output or os.path.splitext(path)[0] + ".docx"
     Builder(spec, os.path.dirname(path), out).render(out)
     print("OK: %s" % out)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
