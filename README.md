@@ -61,7 +61,8 @@ python petro-design-proposal/scripts/fullbook.py -o blueprint.json
 
 # 2. 按 references/writing-style.md 补写各节正文
 
-# 3. 装配 Word，缺失的图会自动生成
+# 3. 可先检查交叉引用，再装配 Word（缺失的图会自动生成）
+python petro-design-proposal/scripts/build_docx.py blueprint.json --check-refs
 python petro-design-proposal/scripts/build_docx.py blueprint.json -o 方案.docx
 
 # 4. 编号与引用质检
@@ -115,3 +116,7 @@ pip install python-docx matplotlib numpy pillow pywin32
 本项目采用 [MIT License](LICENSE)。
 
 Copyright (c) 2026 etocs
+
+### 装配前检查：图、表、公式引用
+
+`--check-refs` 不生成 Word 或图片，输出 JSON：`targets` 列出每个对象的类型、key、位置和被引用次数，`references` 是引用总次数，`errors` 指出未定义、同类型重名或语法错误的位置。支持向后引用以及章末、附录中的对象；覆盖正文、引用段、列表、图表标题与注、表头与表体、提示框。不检查图片文件、数值正确性或版式。退出码 0 表示该项通过、1 表示引用或结构有误、2 表示文件无法读取或解析。
