@@ -14,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Rectangle, Circle
 from matplotlib.lines import Line2D
+from matplotlib import font_manager
 
 # Origin 经典配色：黑、红、蓝、绿、品红、橄榄、藏青、橙
 PALETTE = ["#000000", "#D62728", "#1F4E9C", "#2E7D32", "#C2185B", "#7A7A00", "#0D47A1", "#E65100"]
@@ -24,11 +25,16 @@ LITH = {
 }
 
 def _setup():
-    warnings.filterwarnings("ignore", message="Glyph .* missing")
-    warnings.filterwarnings("ignore", message=".*does not have a glyph.*")
+    available = {f.name for f in font_manager.fontManager.ttflist}
+    cjk = [name for name in ("SimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC",
+                             "Noto Sans CJK SC", "Noto Serif CJK JP", "Noto Sans CJK JP",
+                             "Microsoft YaHei", "WenQuanYi Zen Hei") if name in available]
+    if not cjk:
+        warnings.warn("未发现支持中文的字体，图件中文可能缺字；请安装中文字体后重新生成", RuntimeWarning)
+    latin = [name for name in ("Times New Roman", "Liberation Serif", "DejaVu Serif") if name in available]
     plt.rcParams.update({
-        "font.family": "serif",
-        "font.serif": ["SimSun", "Times New Roman"],
+        "font.family": latin + cjk or ["DejaVu Serif"],
+        "font.serif": latin + cjk or ["DejaVu Serif"],
         "axes.unicode_minus": False,
         "mathtext.fontset": "stix",
         "font.size": 9,

@@ -1,15 +1,11 @@
 # -*- coding: utf-8 -*-
-"""fullbook — 由数据卡生成 500 页级综合组方案蓝图。
-
-用法:
-    python fullbook.py -o blueprint.json
-
-生成的是“可直接成稿的完整骨架 + 示例数据”，正式参赛时把 FACTS 中的
-工程判断替换为赛题真实分析结果即可；图表由 figkit/simkit 按参数重绘。
+"""Generate a data-free comprehensive/single-discipline proposal blueprint.
+The historical synthetic MX example is available only with --demo.
 """
 import argparse
 import json
 import os
+from proposal_workflow import GROUPS, scaffold
 
 F = dict(
     block="MX区块", layer="MK组", depth=4500, pressure=75.7, pgrad=1.55, temp=142,
@@ -922,7 +918,7 @@ def fig_block(ftype, key, caption, idx, title):
 
 
 # ---------------------------------------------------------------- 组装
-def build():
+def build_demo():
     chapters = []
     for ch in range(1, 7):
         secs = []
@@ -1068,20 +1064,37 @@ def build():
             "张某某, 赵某. 深层碳酸盐岩气藏数值模拟与井网优化[J]. 天然气工业, 2023, 43(5): 62-71.",
         ],
     }
+    spec["meta"]["stage"] = "demo"
+    spec["meta"]["title"] = "演示数据・不得提交：" + spec["meta"]["title"]
     return spec
 
 
+def build(group="comprehensive", title=None):
+    tree = [(CH_TITLES[i], [t for c, t, *_ in SECTIONS if c == i]) for i in range(1, 7)]
+    return scaffold(group, title=title, comprehensive=tree)
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="生成不含虚构赛题数据的方案工作蓝图")
     ap.add_argument("-o", "--output", default="blueprint_full.json")
+    ap.add_argument("--group", choices=list(GROUPS), default="comprehensive")
+    ap.add_argument("--title", help="方案题目")
+    ap.add_argument("--demo", action="store_true", help="显式生成旧版 MX 大型演示（含虚构数据，不得提交）")
+    ap.add_argument("--force", action="store_true", help="允许覆盖已有蓝图")
     args = ap.parse_args()
-    spec = build()
-    with open(args.output, "w", encoding="utf-8") as f:
-        json.dump(spec, f, ensure_ascii=False, indent=2)
+    if args.demo and (args.group != "comprehensive" or args.title):
+        ap.error("--demo 只能用于旧版综合组示例，不能重命名为真实赛题")
+    spec = build_demo() if args.demo else build(args.group, args.title)
+    try:
+        with open(args.output, "w" if args.force else "x", encoding="utf-8") as f:
+            json.dump(spec, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    except FileExistsError:
+        ap.error("输出文件已存在；若确需覆盖请指定 --force")
     nsec = sum(len(c["sections"]) for c in spec["chapters"])
     nfig = sum(1 for c in spec["chapters"] for s in c["sections"] for b in s["blocks"] if b["type"] == "fig")
     ntab = sum(1 for c in spec["chapters"] for s in c["sections"] for b in s["blocks"] if b["type"] == "table")
-    print("OK: %s | %d chapters, %d sections, %d figures, %d tables" % (args.output, len(spec["chapters"]), nsec, nfig, ntab))
+    print("OK: %s | %s | %d 章, %d 节, %d 图, %d 表" % (args.output, spec["meta"]["stage"], len(spec["chapters"]), nsec, nfig, ntab))
 
 
 if __name__ == "__main__":
