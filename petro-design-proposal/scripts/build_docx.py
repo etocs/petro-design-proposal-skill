@@ -472,6 +472,7 @@ class Builder:
         self.spec = spec
         self.base = base_dir
         self.meta = spec.get("meta", {})
+        self.draft_banner = self.meta.get("draft_banner") or ("演示数据 · 不可直接提交" if self.meta.get("demo") else "")
         self.numbering = Numbering(self.meta.get("numbering", "dot"))
         self.doc = Document()
         self.fig_dir = os.path.join(base_dir, self.meta.get("figdir", "figs"))
@@ -522,7 +523,12 @@ class Builder:
         r = p.add_run("团队编号：%s" % meta.get("team_no", ""))
         set_run_font(r, size=12)
 
-        for _ in range(1):
+        if self.draft_banner:
+            p = self.doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.first_line_indent = Cm(0)
+            set_run_font(p.add_run(self.draft_banner), ea="黑体", size=12, bold=True, color=(180, 0, 0))
+        else:
             self.doc.add_paragraph()
 
         p = self.doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -613,6 +619,8 @@ class Builder:
         r = h.add_run("作品说明")
         set_run_font(r, ea="黑体", size=26, bold=True)
 
+        if self.draft_banner:
+            self._front_para(self.draft_banner + "。以下内容须由团队核实后再使用。")
         for para in self.spec.get("summary", []):
             self._front_para(para)
 
@@ -633,8 +641,10 @@ class Builder:
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
         p.paragraph_format.line_spacing = 1.5
-        r = p.add_run("本参赛作品由团队成员独立完成，不存在剽窃、抄袭等侵权现象。"
-                      "若违反规定，自愿放弃参赛资格并承担相关责任。")
+        r = p.add_run(
+            "原创声明待团队核实并按本届赛事要求填写；本工具不代为签署或承诺。"
+            if self.draft_banner else
+            "本参赛作品由团队成员独立完成，不存在剽窃、抄袭等侵权现象。若违反规定，自愿放弃参赛资格并承担相关责任。")
         set_run_font(r, ea="宋体", size=12)
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
@@ -695,7 +705,7 @@ class Builder:
         hp.paragraph_format.tab_stops.clear_all()
         if show_header and chapter_title:
             hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            r = hp.add_run(chapter_title)
+            r = hp.add_run((self.draft_banner + " | " if self.draft_banner else "") + chapter_title)
             set_run_font(r, ea="黑体", size=10.5)
             pPr = hp._p.get_or_add_pPr()
             pbdr = OxmlElement("w:pBdr")
@@ -1051,6 +1061,10 @@ def main():
         report = crossref_report(spec)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report["errors"] else 0
+    report = crossref_report(spec)
+    if report["errors"]:
+        print(json.dumps(report, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
     out = args.output or os.path.splitext(path)[0] + ".docx"
     Builder(spec, os.path.dirname(path), out).render(out)
     print("OK: %s" % out)

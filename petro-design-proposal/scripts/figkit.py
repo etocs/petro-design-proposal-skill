@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 """figkit — 石油工程方案配图工厂.
 
-统一风格：白底、宋体、无顶/右边框、300 dpi、宽度 7 in（约 14 cm）。
+统一风格：白底、优先宋体及可用中文字体、四边框、300 dpi。
 所有函数签名为 fn(path, ..., title=None)，返回保存路径。
 """
 import os
 import math
 import inspect
-import warnings
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -24,11 +23,22 @@ LITH = {
 }
 
 def _setup():
-    warnings.filterwarnings("ignore", message="Glyph .* missing")
-    warnings.filterwarnings("ignore", message=".*does not have a glyph.*")
+    # Select actually installed fonts; do not hide missing-glyph warnings.
+    from matplotlib import font_manager
+    override = os.environ.get("PETRO_PLOT_FONT_PATH")
+    custom_name = []
+    if override:
+        font_manager.fontManager.addfont(override)
+        custom_name = [font_manager.FontProperties(fname=override).get_name()]
+    installed = {f.name for f in font_manager.fontManager.ttflist}
+    # Some Noto TTC collections expose only the first (JP) family to Matplotlib.
+    preferred = custom_name + ["SimSun", "Songti SC", "Noto Serif CJK SC", "Noto Sans CJK SC",
+                 "Microsoft YaHei", "PingFang SC", "Noto Serif CJK JP", "Noto Sans CJK JP",
+                 "Noto Serif CJK TC", "Noto Sans CJK TC", "Times New Roman", "DejaVu Serif"]
+    family = [name for name in preferred if name in installed] or ["DejaVu Serif"]
     plt.rcParams.update({
         "font.family": "serif",
-        "font.serif": ["SimSun", "Times New Roman"],
+        "font.serif": family,
         "axes.unicode_minus": False,
         "mathtext.fontset": "stix",
         "font.size": 9,

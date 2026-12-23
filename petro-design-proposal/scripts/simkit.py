@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """simkit — 仿真/数值模拟风格图件。
 
-用于没有 Petrel/CMG/Meyer 原始截图时，生成接近软件出图风格的结果图：
+用于布局练习，生成接近软件出图风格的合成演示图：
 三维地质模型、压力/饱和度场、裂缝网络、压裂裂缝、井周应力、微地震、历史拟合等。
-所有图仅表达计算结果，不替代真实软件导出图；蓝图 note 中应注明"模拟结果示意"。
+所有图为示意而非真实模拟结果；每张输出自动标注“合成示意 · 非数值模拟结果”。
 """
 import os
 import numpy as np
@@ -12,7 +12,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import cm, colors, patches
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
-from figkit import _setup, _save, PALETTE
+from figkit import _setup, _save as _save_plot, PALETTE
+
+
+def _save(fig, path, title=None):
+    # The stamp belongs on the image itself as well as any Word caption.
+    fig.text(0.5, 0.015, "合成示意 · 非数值模拟结果 / SYNTHETIC ILLUSTRATION",
+             ha="center", va="bottom", color="#9B1C1C", fontsize=9, fontweight="bold")
+    return _save_plot(fig, path, title)
 
 
 def _grid(nx=60, ny=60, lx=6000.0, ly=4000.0):

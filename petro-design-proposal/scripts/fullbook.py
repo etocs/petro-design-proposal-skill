@@ -1,12 +1,5 @@
 # -*- coding: utf-8 -*-
-"""fullbook — 由数据卡生成 500 页级综合组方案蓝图。
-
-用法:
-    python fullbook.py -o blueprint.json
-
-生成的是“可直接成稿的完整骨架 + 示例数据”，正式参赛时把 FACTS 中的
-工程判断替换为赛题真实分析结果即可；图表由 figkit/simkit 按参数重绘。
-"""
+"""fullbook - 生成方案章节草稿；旧 MX 合成演示须显式指定 --demo。"""
 import argparse
 import json
 import os
@@ -1043,7 +1036,7 @@ def build():
 
     spec = {
         "meta": {
-            "competition": "全国石油工程设计大赛", "short_title": "全国石油工程设计大赛",
+            "demo": True, "competition": "全国石油工程设计大赛", "short_title": "全国石油工程设计大赛",
             "category": "综合组", "title": "MX区块碳酸盐岩气藏开发方案设计",
             "unit": F["unit"], "team_name": F["team"], "leader": "张三",
             "contact": "138-0000-0000", "advisor": "赵教授", "advisor_contact": "139-0000-0000",
@@ -1074,8 +1067,23 @@ def build():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--output", default="blueprint_full.json")
+    from proposal import PROFILES, outline
+    ap.add_argument("--demo", action="store_true", help="生成旧版合成 MX 示范稿；只用于布局检查")
+    ap.add_argument("--profile", choices=sorted(PROFILES), default="comprehensive")
+    ap.add_argument("--title", default="油气田开发方案设计")
     args = ap.parse_args()
-    spec = build()
+    spec = build() if args.demo else outline(args.profile, args.title)
+    if not args.demo and args.profile == "comprehensive":
+        # Retain the detailed chapter tree while intentionally dropping all demo facts.
+        spec["chapters"] = [
+            {"title": CH_TITLES[ch], "sections": [
+                {"title": title, "blocks": [{"type": "p", "text": "待补充：本节论证、依据及专业接口。"}]}
+                for c, title, *_ in SECTIONS if c == ch]}
+            for ch in range(1, 7)
+        ]
+        spec["meta"]["draft_banner"] = "草稿 · 不可直接提交"
+    elif not args.demo:
+        spec["meta"]["draft_banner"] = "草稿 · 不可直接提交"
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(spec, f, ensure_ascii=False, indent=2)
     nsec = sum(len(c["sections"]) for c in spec["chapters"])
