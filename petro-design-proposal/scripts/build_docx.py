@@ -527,7 +527,7 @@ class Builder:
 
         p = self.doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.first_line_indent = Cm(0)
-        r = p.add_run("全国石油工程设计大赛")
+        r = p.add_run(meta.get("competition") or "全国石油工程设计大赛")
         set_run_font(r, ea="黑体", size=34, bold=True)
 
         p = self.doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -627,14 +627,17 @@ class Builder:
             r = p.add_run(kw if isinstance(kw, str) else "；".join(kw))
             set_run_font(r, ea="宋体", size=14)
 
-        # 原创声明
+        # 原创性声明只能由参赛人提供并签署；草稿不可自动声明事实。
+        if self.meta.get("draft"):
+            declaration = "草稿：尚未完成工程及原创性审核。"
+        else:
+            declaration = self.meta.get("declaration") or "原创性声明请按当届赛事规定由团队审核、填写并签署。"
         for _ in range(2):
             self.doc.add_paragraph()
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
         p.paragraph_format.line_spacing = 1.5
-        r = p.add_run("本参赛作品由团队成员独立完成，不存在剽窃、抄袭等侵权现象。"
-                      "若违反规定，自愿放弃参赛资格并承担相关责任。")
+        r = p.add_run(declaration)
         set_run_font(r, ea="宋体", size=12)
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
@@ -775,6 +778,7 @@ class Builder:
         r = p.add_run(text)
         set_run_font(r, ea="黑体", size=16, bold=True)
         self._si = 0
+        self._h3_index = 0
         self._bookmark_id += 1
 
     def section(self, sec_def):
@@ -783,6 +787,7 @@ class Builder:
             p = self.doc.add_paragraph(style="Heading 2")
             label = "%s.%d" % (self.numbering.chapter, self._sec_index() + 1)
             self._set_sec_index(self._sec_index() + 1)
+            self._h3_index = 0
             r = p.add_run("%s  %s" % (label, title))
             set_run_font(r, ea="黑体", size=14, bold=True)
         for b in sec_def.get("blocks", []):
@@ -810,8 +815,9 @@ class Builder:
                 add_body_runs(p, resolve(item, self.numbering), 12)
         elif t == "h3":
             p = self.doc.add_paragraph(style="Heading 3")
-            key = b.get("num")
-            label = "%s.%s" % (self._h3_parent(), key) if key else ""
+            self._h3_index = getattr(self, "_h3_index", 0) + 1
+            key = b.get("num", self._h3_index)
+            label = "%s.%s" % (self._h3_parent(), key) if self._sec_index() else ""
             text = ("%s  %s" % (label, b.get("title", ""))) if label else b.get("title", "")
             r = p.add_run(text)
             set_run_font(r, ea="黑体", size=12, bold=True)

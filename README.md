@@ -1,122 +1,89 @@
-<h1 align="center">石油工程设计大赛方案编写 Skill</h1>
+# 石油工程设计大赛方案编写 Skill
 
-<p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white">
-  <img alt="python-docx" src="https://img.shields.io/badge/python--docx-1.1-2E5E8C">
-  <img alt="matplotlib" src="https://img.shields.io/badge/matplotlib-3.7-11557C?logo=matplotlib&logoColor=white">
-  <img alt="NumPy" src="https://img.shields.io/badge/NumPy-1.24-013243?logo=numpy&logoColor=white">
-  <img alt="Pillow" src="https://img.shields.io/badge/Pillow-10.x-8A2BE2">
-  <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%2B%20Word-0078D4?logo=windows&logoColor=white">
-  <img alt="License" src="https://img.shields.io/github/license/etocs/petro-design-proposal-skill">
-  <img alt="Last commit" src="https://img.shields.io/github/last-commit/etocs/petro-design-proposal-skill">
-</p>
+面向中国石油工程设计大赛综合组及油气藏、钻完井、采油气、地面工程四种单项组。提供数据先行的项目工作流、章节结构、工程图表工具、Word 装配与自动质检。
 
-<p align="center">面向中国石油工程设计大赛综合组 / 单项组的方案编制技能包。</p>
+**本项目是文档编制、论证和检查助手，不是工程计算或专业数值模拟软件。合成示意图、示例数据和参考章节不是实际赛题结果或官方要求。施工、安全和重大工程决策须另行复核。**
 
-## 项目介绍 📚
+## 安装
 
-这个 skill 把方案设计文档的编制过程拆成五段：数据卡、章节蓝图、图表、Word 装配、质检。每段对应一个脚本或一份清单，覆盖从赛题资料整理到成稿导出的完整流程。
-
-适用于综合组（油气藏、钻完井、采油气、地面、HSE、经济评价）和单项组（四项中任选一项）的方案设计。
-
-## 功能 ⚙️
-
-- **组别适配**：综合组按 6 章 + 附录组织；单项组覆盖油藏、钻完井、采油气、地面四个方向。
-- **官方格式**：生成大赛封面、作品说明、自动目录、每章独立页眉、1.25 倍行距、三线表，以及图表公式的分章编号。
-- **工程配图**：提供 24 类 Origin 风格图，包括井网、井身结构、三压力、井眼轨迹、相渗、管网、现金流等。
-- **仿真图件**：提供 15 类数值模拟风格图，包括三维地质模型、压力场、饱和度场、裂缝网络、分段酸压、井周应力、微地震、历史拟合等。
-- **结构生成**：`fullbook.py` 生成 6 章、100+ 节、300+ 图表的蓝图骨架，正文按赛题资料补写。
-- **编号与引用质检**：`check_docx.py` 检查图表重复/缺号、正文引用不存在、标题跳级、图表密度、图片超版心、表格列数。
-- **文风检查**：`check_style.py` 检查“本节依据……”“综上……”“从全生命周期看……”等模板句，统计 AI 腔与重复段落。
-- **PDF 与页面检查**：`render_check.py` 在 Windows + Word 环境下更新目录、导出 PDF，并渲染指定页面为 PNG。
-
-## 技术栈 🧰
-
-| 模块 | 选型 | 用途 |
-|---|---|---|
-| 运行环境 | Python 3.8+ | 脚本与蓝图处理 |
-| 文档装配 | `python-docx` + OOXML | 封面、分节页眉、自动目录、三线表、图表编号 |
-| 绘图 | `matplotlib` + `NumPy` | Origin 风格图、压力/饱和度场、裂缝网络、经济曲线 |
-| 图像处理 | `Pillow` | 标题字号适配、图片尺寸与像素检查 |
-| 文档导出 | `pywin32` + Microsoft Word | 更新域、导出 PDF、页面截图 |
-| 技能协议 | Qoder Skill | `SKILL.md` + `references/` + `scripts/` + `assets/` |
-
-## 安装 🛠️
-
-把 `petro-design-proposal` 整个目录放进 Qoder 的 skills 目录：
-
-```text
-用户级（Windows）     C:\Users\<用户名>\.qoder-cn\skills\
-用户级（macOS/Linux） ~/.qoder/skills/
-项目级                <项目根>/.qoder/skills/
-```
-
-重启会话，或执行 `/skills reload`，然后用 `/petro-design-proposal` 调用。
-
-## 快速开始 🚀
+Python 3.8+。初始化和预检只使用 Python 标准库；Word 装配及绘图需要：
 
 ```bash
-# 1. 生成蓝图骨架
-python petro-design-proposal/scripts/fullbook.py -o blueprint.json
+python -m pip install -r requirements.txt
+```
 
-# 2. 按 references/writing-style.md 补写各节正文
+将 `petro-design-proposal` 目录放入支持 Skills 协议的工具对应的技能目录。例如 Qoder 可使用用户级 `~/.qoder/skills/` 或 Windows `%USERPROFILE%\.qoder-cn\skills\`；项目级为 `.qoder/skills/`。请以所用客户端的当前技能发现规则为准。CLI 亦可单独使用，无需 Qoder。
 
-# 3. 可先检查交叉引用，再装配 Word（缺失的图会自动生成）
+## 新项目（推荐）
+
+```bash
+# 1. 创建不含任何假定工程数值的项目
+python petro-design-proposal/scripts/project.py init report --category comprehensive --title "实际赛题标题"
+
+# 2. 填写 report/data-card.json 与 report/blueprint.json 后预检
+python petro-design-proposal/scripts/project.py validate report
+
+# 3. 输出明显标注的草稿，查看排版及未完成内容
+python petro-design-proposal/scripts/project.py build report --draft
+
+# 4. 清除缺项、校验引用、确认来源并生成待人工核验稿
+python petro-design-proposal/scripts/project.py validate report --strict
+python petro-design-proposal/scripts/project.py build report
+```
+
+`--category` 支持 `comprehensive`（综合组）、`reservoir`（油气藏）、`drilling`（钻完井）、`production`（采油气）、`surface`（地面）。
+
+严格构建将从数据卡解析事实引用、预检字段、表格、图件及交叉引用，生成 Word，运行编号/引用与文风检查。自动质量检查失败时不发布 Word。输出 `report/proposal.docx` 或 `report/draft.docx` 与 `*.qa.json`。通过自动门禁不等于通过工程内容、版式目视或参赛合规审查；报告中明确人工复核仍未完成。
+
+详见 [项目工作流](petro-design-proposal/references/project-workflow.md)。
+
+## 已有蓝图及演示
+
+```bash
+# 老蓝图交叉引用预检/装配，与以往兼容；
+# 这一路径不执行新项目的事实来源检查。
 python petro-design-proposal/scripts/build_docx.py blueprint.json --check-refs
-python petro-design-proposal/scripts/build_docx.py blueprint.json -o 方案.docx
+python petro-design-proposal/scripts/build_docx.py blueprint.json -o proposal.docx
 
-# 4. 编号与引用质检
-python petro-design-proposal/scripts/check_docx.py 方案.docx
+# 合成演示明确选择，不可直接参赛提交。
+python petro-design-proposal/scripts/fullbook.py --demo -o blueprint.demo.json
+python petro-design-proposal/scripts/build_docx.py blueprint.demo.json -o demo.docx
 
-# 5. 文风质检
-python petro-design-proposal/scripts/check_style.py 方案.docx
-
-# 6. 更新目录、导出 PDF、渲染页面
-python petro-design-proposal/scripts/render_check.py 方案.docx --pages 1-12
+# 单独质检
+python petro-design-proposal/scripts/check_docx.py proposal.docx
+python petro-design-proposal/scripts/check_style.py proposal.docx
 ```
 
-最小可运行示例：`assets/blueprint.example.json`。
+`assets/blueprint.example.json` 是含演示数据的旧版最小案例，不能代表真实资料。
 
-## 目录结构 📁
-
-```text
-petro-design-proposal/
-├── SKILL.md                     # 触发条件与工作流
-├── references/
-│   ├── structure-comprehensive.md   # 综合组章节树与图表配额
-│   ├── structure-single.md          # 四个单项方向的章节树
-│   ├── writing-style.md             # 工程报告语体、AI 腔清单、改写示例
-│   ├── writing-patterns.md          # 比选矩阵、经济公式、风险表
-│   ├── figure-catalog.md            # 图型清单与章节配置
-│   ├── formatting-spec.md           # 官方排版规范
-│   ├── blueprint-schema.md          # blueprint.json 格式
-│   └── qa-checklist.md              # 自动化 + 目视 + 数字/内容审计
-├── scripts/
-│   ├── figkit.py                # Origin 风格图库
-│   ├── simkit.py                # 仿真风格图库
-│   ├── fullbook.py              # 结构蓝图生成器
-│   ├── build_docx.py            # Word 装配器
-│   ├── check_docx.py            # 编号/引用/密度质检
-│   ├── check_style.py           # AI 腔与重复段落检查
-│   └── render_check.py          # Word → PDF → 页面 PNG
-└── assets/
-    └── blueprint.example.json   # 最小可运行示例
+Windows + Microsoft Word 用户可安装 `pywin32`（已在依赖清单中按平台声明），然后：
+```bash
+python petro-design-proposal/scripts/render_check.py proposal.docx --pages 1-12
 ```
 
-## 环境依赖 🔧
+此命令更新 Word 域、导出 PDF、渲染页面用于目视检查。其他系统可直接构建 DOCX（需合适的中文字体），不声明已经验证最终 PDF 分页。
+
+## 测试
 
 ```bash
-pip install python-docx matplotlib numpy pillow pywin32
+python -m unittest discover -s tests -v
 ```
 
-字体使用宋体、黑体、Times New Roman。图件由 `matplotlib` 按计算结果生成，也可以在蓝图里用 `path` 引用 Petrel、CMG、Meyer、PipePhase 等软件导出的图片。
+测试覆盖组别初始化、缺失数据拦截、事实与图表交叉引用、草稿标记、实际 Word 装配、生成配图、图表参数校验与既有引用测试。
 
-## 许可 📄
+## 主要资源
 
-本项目采用 [MIT License](LICENSE)。
+- `petro-design-proposal/SKILL.md`：给技能调用者的核心工作流
+- `references/project-workflow.md`：数据卡、蓝图、预检与构建说明
+- `references/structure-*.md`：建议章节，不应无条件套用
+- `references/blueprint-schema.md`：既有蓝图格式
+- `references/figure-catalog.md`：工程配图及合成示意图
+- `references/formatting-spec.md` 与 `references/qa-checklist.md`：版式及复核建议
+- `scripts/project.py`：推荐项目流程
+- `scripts/fullbook.py`：合成演示（显式 `--demo`）
+- `scripts/build_docx.py`、`check_docx.py`、`check_style.py`、`render_check.py`：装配及 QA
+- `scripts/figkit.py`、`simkit.py`：工程图表及合成示意
 
-Copyright (c) 2026 etocs
+## 许可证
 
-### 装配前检查：图、表、公式引用
-
-`--check-refs` 不生成 Word 或图片，输出 JSON：`targets` 列出每个对象的类型、key、位置和被引用次数，`references` 是引用总次数，`errors` 指出未定义、同类型重名或语法错误的位置。支持向后引用以及章末、附录中的对象；覆盖正文、引用段、列表、图表标题与注、表头与表体、提示框。不检查图片文件、数值正确性或版式。退出码 0 表示该项通过、1 表示引用或结构有误、2 表示文件无法读取或解析。
+[MIT License](LICENSE) © 2026 etocs.

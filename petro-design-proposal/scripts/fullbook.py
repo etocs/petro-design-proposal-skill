@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""fullbook — 由数据卡生成 500 页级综合组方案蓝图。
+"""fullbook — 保留历史合成演示蓝图，不是真实项目数据卡生成器。
 
 用法:
-    python fullbook.py -o blueprint.json
+    python fullbook.py --demo -o blueprint.demo.json
 
-生成的是“可直接成稿的完整骨架 + 示例数据”，正式参赛时把 FACTS 中的
-工程判断替换为赛题真实分析结果即可；图表由 figkit/simkit 按参数重绘。
+生成的是合成示意与历史示例数据，用于排版演示；不代表已经完成工程计算、
+专业模拟或赛事要求复核。真实项目请使用 project.py init。
 """
 import argparse
 import json
@@ -1072,10 +1072,17 @@ def build():
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("-o", "--output", default="blueprint_full.json")
+    ap = argparse.ArgumentParser(description="仅生成合成演示，真实项目使用 project.py init")
+    ap.add_argument("--demo", action="store_true", help="明确选择合成演示（不可用于实际赛题交付）")
+    ap.add_argument("-o", "--output", default="blueprint.demo.json")
     args = ap.parse_args()
+    if not args.demo:
+        ap.error("该生成器包含虚构数据与演示图。请使用 --demo 或改用 project.py init。")
     spec = build()
+    spec["meta"]["demo"] = True
+    spec["meta"]["draft"] = True
+    spec["meta"]["title"] = "【合成演示·非真实设计】" + spec["meta"]["title"]
+    spec["summary"].insert(0, "本蓝图仅演示排版和图表，不代表实际赛题数据、历史拟合或工程设计成果。")
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(spec, f, ensure_ascii=False, indent=2)
     nsec = sum(len(c["sections"]) for c in spec["chapters"])
