@@ -22,10 +22,10 @@
 ## 功能 ⚙️
 
 - **组别适配**：综合组按 6 章 + 附录组织；单项组覆盖油藏、钻完井、采油气、地面四个方向。
-- **官方格式**：生成大赛封面、作品说明、自动目录、每章独立页眉、1.25 倍行距、三线表，以及图表公式的分章编号。
+- **内置竞赛格式（须核对本届官方要求）**：生成大赛封面、作品说明、自动目录、每章独立页眉、1.25 倍行距、三线表，以及图表公式的分章编号。
 - **工程配图**：提供 24 类 Origin 风格图，包括井网、井身结构、三压力、井眼轨迹、相渗、管网、现金流等。
-- **仿真图件**：提供 15 类数值模拟风格图，包括三维地质模型、压力场、饱和度场、裂缝网络、分段酸压、井周应力、微地震、历史拟合等。
-- **结构生成**：`fullbook.py` 生成 6 章、100+ 节、300+ 图表的蓝图骨架，正文按赛题资料补写。
+- **演示仿真图件**（不得冒充真实数模结果）：提供 15 类数值模拟风格图，包括三维地质模型、压力场、饱和度场、裂缝网络、分段酸压、井周应力、微地震、历史拟合等。
+- **结构生成**：`fullbook.py` 按五种比赛组别生成无虚构结论的骨架，支持数据卡、分章状态与版本保护。
 - **编号与引用质检**：`check_docx.py` 检查图表重复/缺号、正文引用不存在、标题跳级、图表密度、图片超版心、表格列数。
 - **文风检查**：`check_style.py` 检查“本节依据……”“综上……”“从全生命周期看……”等模板句，统计 AI 腔与重复段落。
 - **PDF 与页面检查**：`render_check.py` 在 Windows + Word 环境下更新目录、导出 PDF，并渲染指定页面为 PNG。
@@ -55,27 +55,37 @@
 
 ## 快速开始 🚀
 
+使用 Python 3.8+，建议先安装依赖：
+
 ```bash
-# 1. 生成蓝图骨架
-python petro-design-proposal/scripts/fullbook.py -o blueprint.json
+python -m pip install python-docx matplotlib numpy pillow
+```
 
-# 2. 按 references/writing-style.md 补写各节正文
+Windows 安装 Microsoft Word 并运行渲染检查时另装 `pywin32`。
 
-# 3. 可先检查交叉引用，再装配 Word（缺失的图会自动生成）
-python petro-design-proposal/scripts/build_docx.py blueprint.json --check-refs
-python petro-design-proposal/scripts/build_docx.py blueprint.json -o 方案.docx
+```bash
+# 1. 生成数据卡模板，填入实际资料，缺失值保持 null
+python petro-design-proposal/scripts/fullbook.py --write-card -o data_card.json
+# 2. 选择综合组或 reservoir / drilling / production / surface
+python petro-design-proposal/scripts/fullbook.py --group comprehensive --title "真实参赛题目" --data-card data_card.json -o blueprint.json
 
-# 4. 编号与引用质检
-python petro-design-proposal/scripts/check_docx.py 方案.docx
+# 3. 逐节编辑 blueprint.json，填充内容、真实图表和来源；经审核将节 status 设置 ready
+python petro-design-proposal/scripts/build_docx.py blueprint.json --validate
+python petro-design-proposal/scripts/build_docx.py blueprint.json -o 方案草稿.docx
 
-# 5. 文风质检
+# 4. 提交级预检与成稿
+python petro-design-proposal/scripts/build_docx.py blueprint.json --validate --submission
+python petro-design-proposal/scripts/build_docx.py blueprint.json --submission -o 方案.docx
+python petro-design-proposal/scripts/check_docx.py 方案.docx --submission
 python petro-design-proposal/scripts/check_style.py 方案.docx
 
-# 6. 更新目录、导出 PDF、渲染页面
+# 5. Windows + Word 更新目录、导出 PDF、渲染页面
 python petro-design-proposal/scripts/render_check.py 方案.docx --pages 1-12
 ```
 
-最小可运行示例：`assets/blueprint.example.json`。
+详见 [项目模式与数据卡](petro-design-proposal/references/project-workflow.md)。旧 MX 虚构数据只用于演示，可用 `fullbook.py --demo -o demo.json` 或 `assets/blueprint.example.json`。默认骨架不会填入这些数值，提交模式不会接受演示蓝图。
+
+测试：`python -m unittest discover -s tests -v`。程序自动检查不是工程安全认证或本届比赛合规证明，需核实实际资料和官方规则。
 
 ## 目录结构 📁
 
@@ -94,7 +104,9 @@ petro-design-proposal/
 ├── scripts/
 │   ├── figkit.py                # Origin 风格图库
 │   ├── simkit.py                # 仿真风格图库
-│   ├── fullbook.py              # 结构蓝图生成器
+│   ├── fullbook.py              # 项目蓝图、空数据卡生成器
+│   ├── demo_book.py             # 历史示例，非工程结论
+│   ├── project_workflow.py      # 数据解析、装配前预检
 │   ├── build_docx.py            # Word 装配器
 │   ├── check_docx.py            # 编号/引用/密度质检
 │   ├── check_style.py           # AI 腔与重复段落检查
@@ -106,7 +118,8 @@ petro-design-proposal/
 ## 环境依赖 🔧
 
 ```bash
-pip install python-docx matplotlib numpy pillow pywin32
+pip install python-docx matplotlib numpy pillow
+# 仅 Windows + Microsoft Word 导出 PDF 需要：pip install pywin32
 ```
 
 字体使用宋体、黑体、Times New Roman。图件由 `matplotlib` 按计算结果生成，也可以在蓝图里用 `path` 引用 Petrel、CMG、Meyer、PipePhase 等软件导出的图片。

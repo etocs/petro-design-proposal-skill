@@ -10,6 +10,8 @@ import json
 import os
 import re
 import sys
+import tempfile
+from project_workflow import prepare_blueprint
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -20,14 +22,6 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-try:
-    import figkit
-except Exception:                                            # pragma: no cover
-    figkit = None
-try:
-    import simkit
-except Exception:                                            # pragma: no cover
-    simkit = None
 
 PAGE_W = 21.0
 TEXT_W = 15.0
@@ -475,7 +469,6 @@ class Builder:
         self.numbering = Numbering(self.meta.get("numbering", "dot"))
         self.doc = Document()
         self.fig_dir = os.path.join(base_dir, self.meta.get("figdir", "figs"))
-        os.makedirs(self.fig_dir, exist_ok=True)
         self._bookmark_id = 100
         self._setup_page()
         setup_styles(self.doc)
@@ -519,7 +512,10 @@ class Builder:
         meta = self.meta
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
-        r = p.add_run("团队编号：%s" % meta.get("team_no", ""))
+        label = {"demo": "演示数据｜不得作为正式成果", "project": "草稿｜待审核"}.get(meta.get("mode"), "")
+        if meta.get("_submission"):
+            label = ""
+        r = p.add_run("团队编号：%s%s" % (meta.get("team_no", ""), "  " + label if label else ""))
         set_run_font(r, size=12)
 
         for _ in range(1):
@@ -633,8 +629,10 @@ class Builder:
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
         p.paragraph_format.line_spacing = 1.5
-        r = p.add_run("本参赛作品由团队成员独立完成，不存在剽窃、抄袭等侵权现象。"
-                      "若违反规定，自愿放弃参赛资格并承担相关责任。")
+        draft = self.meta.get("mode") in ("project", "demo") and not self.meta.get("_submission")
+        statement = ("草稿或演示用文件；参赛团队应按本届赛事官方要求核验内容及原创声明。"
+                     if draft else "本参赛作品由团队成员独立完成，不存在剽窃、抄袭等侵权现象。若违反规定，自愿放弃参赛资格并承担相关责任。")
+        r = p.add_run(statement)
         set_run_font(r, ea="宋体", size=12)
         p = self.doc.add_paragraph()
         p.paragraph_format.first_line_indent = Cm(0)
@@ -863,10 +861,17 @@ class Builder:
             reuse = self.meta.get("reuse_figs") and os.path.exists(path)
             ftype = spec.get("type")
             if not reuse:
-                if simkit and ftype in simkit.SIM_TYPES:
-                    simkit.render(spec, path)
-                elif figkit:
-                    figkit.render(spec, path)
+                os.makedirs(self.fig_dir, exist_ok=True)
+                from project_workflow import SIM_TYPES
+                try:
+                    if ftype in SIM_TYPES:
+                        import simkit
+                        simkit.render(spec, path)
+                    else:
+                        import figkit
+                        figkit.render(spec, path)
+                except ImportError as exc:
+                    raise ValueError("生成图件需安装绘图库：" + str(exc)) from exc
         if not path:
             raise ValueError("图 %s 缺少 path 或 params" % b.get("key"))
         if not os.path.isabs(path):
@@ -1026,7 +1031,16 @@ class Builder:
         self.body()
         self.doc.core_properties.title = self.meta.get("title", "")
         self.doc.core_properties.author = self.meta.get("team_no", "")
-        self.doc.save(out_path)
+        # Do not leave a corrupt partial Word file on a failed export.
+        out_path = os.path.abspath(out_path)
+        fd, temp_path = tempfile.mkstemp(prefix=".proposal-", suffix=".docx", dir=os.path.dirname(out_path))
+        os.close(fd)
+        try:
+            self.doc.save(temp_path)
+            os.replace(temp_path, out_path)
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
         return out_path
 
 
@@ -1034,26 +1048,65 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("blueprint")
     ap.add_argument("-o", "--output", default=None)
-    ap.add_argument("--check-refs", action="store_true", help="只输出蓝图交叉引用 JSON 报告，不生成 Word 或图片")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check-refs", action="store_true", help="仅检查交叉引用")
+    mode.add_argument("--validate", action="store_true", help="装配预检，输出 JSON，不写文件")
+    ap.add_argument("--submission", action="store_true", help="执行提交级数据、章节及来源检查")
     args = ap.parse_args()
-    if args.check_refs and args.output:
-        ap.error("--check-refs 不支持 -o；可将 stdout 重定向为 JSON 文件")
+    if (args.check_refs or args.validate) and args.output:
+        ap.error("只读检查不支持 -o；可将 stdout 重定向为 JSON")
+    if args.check_refs and args.submission:
+        ap.error("--submission 与 --validate 配合检查提交条件")
     path = os.path.abspath(args.blueprint)
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
             spec = json.load(f)
     except (ValueError, OSError) as exc:
-        if not args.check_refs:
-            raise
-        print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        if args.validate or args.check_refs:
+            print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        else:
+            print("ERROR: " + str(exc), file=sys.stderr)
         return 2
+
     if args.check_refs:
+        # Keep the original reference-only contract for legacy blueprints.
+        if isinstance(spec, dict) and "data" in spec:
+            spec, errors, _ = prepare_blueprint(spec, os.path.dirname(path), add_audit=False)
+            errors = [e for e in errors if "数据引用" in e]
+        else:
+            errors = []
         report = crossref_report(spec)
+        report["errors"].extend(errors)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report["errors"] else 0
-    out = args.output or os.path.splitext(path)[0] + ".docx"
-    Builder(spec, os.path.dirname(path), out).render(out)
+
+    prepared, errors, warnings = prepare_blueprint(spec, os.path.dirname(path), args.submission)
+    report = crossref_report(prepared)
+    errors.extend(report["errors"])
+    if args.validate:
+        print(json.dumps({"errors": errors, "warnings": warnings,
+                          "references": report["references"], "targets": report["targets"]},
+                         ensure_ascii=False, indent=2))
+        return 1 if errors else 0
+    for w in warnings:
+        print("WARN: " + w, file=sys.stderr)
+    if errors:
+        for e in errors:
+            print("ERROR: " + e, file=sys.stderr)
+        return 1
+    # Never trust an internal-only render flag from JSON.
+    prepared["meta"]["_submission"] = args.submission
+    out = os.path.abspath(args.output or os.path.splitext(path)[0] + ".docx")
+    if out == path:
+        print("ERROR: 输出文件不能覆盖输入蓝图", file=sys.stderr)
+        return 1
+    try:
+        Builder(prepared, os.path.dirname(path), out).render(out)
+    except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
+        print("ERROR: 装配失败：" + str(exc), file=sys.stderr)
+        return 1
     print("OK: %s" % out)
+    return 0
 
 
 if __name__ == "__main__":

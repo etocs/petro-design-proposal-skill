@@ -1,5 +1,7 @@
 # 蓝图（blueprint.json）格式
 
+新项目须使用 `meta.mode=project`，并填写 `group`、`data`、节的 `status`、图表的 `source`。参见 [项目模式与数据卡](project-workflow.md)。以下旧 MX 片段仅展示字段格式，不能复制其工程数值或宣称来自真实资料。
+
 蓝图是"写什么 + 用什么图 + 什么数据"的唯一来源。先写蓝图，再成稿；不要边写正文边补图。
 
 ## 顶层结构
@@ -7,6 +9,8 @@
 ```json
 {
   "meta": {
+    "mode": "project",
+    "group": "comprehensive",
     "competition": "第十七届中国石油工程设计大赛",
     "short_title": "第十七届中国石油工程设计大赛",
     "category": "综合组",
@@ -20,13 +24,13 @@
     "advisor": "赵教授",
     "advisor_contact": "139-0000-0000",
     "team": [{"name": "", "major": "", "role": ""}],
-    "advisor": "指导教师：XXX",
     "date": "2026年4月",
     "numbering": "dot",
     "toc_depth": 3,
     "figdir": "figs",
     "reuse_figs": false
   },
+  "data": {},
   "summary": ["作品简介第一段", "第二段", "第三段", "第四段"],
   "keywords": "关键词1；关键词2",
   "chapters": [ ... ],
@@ -47,6 +51,7 @@
   "sections": [
     {
       "title": "地质特征与储量评价",
+      "status": "pending",
       "blocks": [ ... ]
     }
   ]

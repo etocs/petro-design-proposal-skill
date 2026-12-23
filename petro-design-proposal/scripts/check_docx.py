@@ -57,6 +57,8 @@ def para_text(p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("docx")
+    ap.add_argument("--submission", action="store_true", help="占位或草稿标识按错误处理")
+    ap.add_argument("--strict-density", action="store_true", help="无图章节按旧密度规则判定 ERROR")
     args = ap.parse_args()
     doc = Document(args.docx)
     rep = Report()
@@ -78,12 +80,14 @@ def main():
     last_heading = None
     empty_sections = []
 
+    marker = re.compile(r"TODO|待补数据|待补充|待完善|待核实|XXX|xxx|？？|草稿｜待审核|演示数据｜不得作为正式成果")
+    unresolved_re = re.compile(r"\[\[(fig|tab|eq|data):")
     for idx, p in enumerate(doc.paragraphs):
         t = para_text(p)
         style = p.style.name if p.style is not None else ""
-        if "[[fig:" in t or "[[tab:" in t or "[[eq:" in t:
+        if unresolved_re.search(t):
             unresolved.append(t[:60])
-        if re.search(r"(TODO|待补充|待完善|XXX|xxx|？？)", t):
+        if marker.search(t):
             placeholders.append(t[:60])
 
         if style == "Heading 1":
@@ -140,6 +144,19 @@ def main():
                 continue
             refs.append((m.group(1), m.group(2), int(m.group(3)), t[:50]))
 
+    # Manual edits to existing Word tables can introduce missing refs/placeholders.
+    # Scan only ordinary cells (generated tables do not merge cells).
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                t = cell.text
+                if unresolved_re.search(t):
+                    unresolved.append(t[:60])
+                if marker.search(t):
+                    placeholders.append(t[:60])
+                for m in REF_RE.finditer(t):
+                    refs.append((m.group(1), m.group(2), int(m.group(3)), t[:50]))
+
     # ---------- 图表编号连续性 ----------
     for label, caps in (("图", fig_caps), ("表", tab_caps)):
         by_ch = {}
@@ -178,7 +195,7 @@ def main():
     if unresolved:
         rep.err("引用", "存在未解析的交叉引用 %d 处，如: %s" % (len(unresolved), unresolved[0]))
     if placeholders:
-        rep.warn("内容", "存在占位符 %d 处，如: %s" % (len(placeholders), placeholders[0]))
+        (rep.err if args.submission else rep.warn)("内容", "存在占位符或草稿标识 %d 处，如: %s" % (len(placeholders), placeholders[0]))
 
     # ---------- 图片与表 ----------
     img_count = len(doc.inline_shapes)
@@ -223,7 +240,7 @@ def main():
         if chars < 800:
             continue
         if nf == 0:
-            rep.err("图文", "第%s章没有插图" % ch)
+            (rep.err if args.strict_density else rep.warn)("图文", "第%s章没有插图（请核对本章论证是否实际需要插图）" % ch)
         elif chars / nf > 2600:
             rep.warn("图文", "第%s章平均 %.0f 字/图，低于“图文并茂”要求（建议≤2500）" % (ch, chars / nf))
         if nt == 0:
