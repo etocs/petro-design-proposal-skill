@@ -223,7 +223,7 @@ def main():
         if chars < 800:
             continue
         if nf == 0:
-            rep.err("图文", "第%s章没有插图" % ch)
+            rep.warn("图文", "第%s章没有插图" % ch)
         elif chars / nf > 2600:
             rep.warn("图文", "第%s章平均 %.0f 字/图，低于“图文并茂”要求（建议≤2500）" % (ch, chars / nf))
         if nt == 0:

@@ -10,6 +10,8 @@ import json
 import os
 import re
 import sys
+import tempfile
+import hashlib
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -20,20 +22,13 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-try:
-    import figkit
-except Exception:                                            # pragma: no cover
-    figkit = None
-try:
-    import simkit
-except Exception:                                            # pragma: no cover
-    simkit = None
 
 PAGE_W = 21.0
 TEXT_W = 15.0
 BODY_PT = 12
 CAP_PT = 10.5
-REF_RE = re.compile(r"\[\[(fig|tab|eq):([A-Za-z0-9_\-]+)\]\]")
+from blueprint_refs import REF_RE, crossref_report
+from blueprint_workflow import load, prepare, SIM_TYPES
 
 
 # ------------------------------------------------------------------ 低层工具
@@ -403,75 +398,14 @@ def resolve(text, numbering):
     return REF_RE.sub(rep, text)
 
 
-def crossref_report(spec):
-    """Audit body/appendix definitions and authored references in render order."""
-    definitions, uses, errors = {}, [], []
-    block_types = {"fig": "fig", "table": "tab", "eq": "eq"}
-    kind_fields = {"p": ("text",), "quote": ("text",), "bullets": ("items",),
-                   "fig": ("caption", "note"), "table": ("caption", "header", "rows", "note"),
-                   "callout": ("title", "text")}
-    def scan(value, path):
-        if isinstance(value, list):
-            for i, item in enumerate(value):
-                scan(item, "%s[%d]" % (path, i))
-        elif isinstance(value, str):
-            for match in REF_RE.finditer(value):
-                uses.append((match[1], match[2], path))
-            if "[[" in REF_RE.sub("", value):
-                errors.append("%s: 引用语法不完整或类型不正确" % path)
-    def objects(container, field, path):
-        values = container.get(field, [])
-        if not isinstance(values, list):
-            errors.append("%s.%s: 应为数组" % (path, field))
-            return
-        for i, value in enumerate(values):
-            here = "%s.%s[%d]" % (path, field, i)
-            if isinstance(value, dict):
-                yield value, here
-            else:
-                errors.append("%s: 应为对象" % here)
-    if not isinstance(spec, dict):
-        return {"targets": [], "references": 0, "errors": ["$: 应为蓝图对象"]}
-    for group in ("chapters", "appendix"):
-        for chap, where in objects(spec, group, "$"):
-            if group == "chapters" and chap.get("appendix"):
-                continue
-            for parent, path in list(objects(chap, "sections", where)) + [(chap, where)]:
-                for block, here in objects(parent, "blocks", path):
-                    typ = block.get("type")
-                    if not isinstance(typ, str):
-                        errors.append("%s.type: 应为字符串" % here)
-                        continue
-                    if typ in block_types:
-                        key = block.get("key")
-                        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", key):
-                            errors.append("%s.key: 缺少或无法引用的 key" % here)
-                        else:
-                            token = (block_types[typ], key)
-                            if token in definitions:
-                                errors.append("%s: %s:%s 重复，首次位于 %s" %
-                                              (here, token[0], key, definitions[token]))
-                            else:
-                                definitions[token] = here
-                    for field in kind_fields.get(typ, ()):
-                        scan(block.get(field), here + "." + field)
-    counts = {}
-    for kind, key, where in uses:
-        token = (kind, key)
-        counts[token] = counts.get(token, 0) + 1
-        if token not in definitions:
-            errors.append("%s: 未定义的引用 [[%s:%s]]" % (where, kind, key))
-    return {"targets": [{"kind": k, "key": key, "path": path,
-                         "uses": counts.get((k, key), 0)} for (k, key), path in definitions.items()],
-            "references": len(uses), "errors": errors}
-
-
 # ------------------------------------------------------------------ 文档骨架
 class Builder:
     def __init__(self, spec, base_dir, out_path):
         self.spec = spec
         self.base = base_dir
         self.meta = spec.get("meta", {})
+        self.release_candidate = self.meta.get("_release_candidate", False)
+        self.draft_label = "演示稿 · 示例数据，不得当作赛题结果" if self.meta.get("mode") == "demo" else "工作草稿 · 尚未完成审核"
         self.numbering = Numbering(self.meta.get("numbering", "dot"))
         self.doc = Document()
         self.fig_dir = os.path.join(base_dir, self.meta.get("figdir", "figs"))
@@ -521,13 +455,17 @@ class Builder:
         p.paragraph_format.first_line_indent = Cm(0)
         r = p.add_run("团队编号：%s" % meta.get("team_no", ""))
         set_run_font(r, size=12)
+        if not self.release_candidate:
+            p = self.doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            set_run_font(p.add_run(self.draft_label), ea="黑体", size=14, bold=True)
 
         for _ in range(1):
             self.doc.add_paragraph()
 
         p = self.doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.first_line_indent = Cm(0)
-        r = p.add_run("全国石油工程设计大赛")
+        r = p.add_run(meta.get("competition") or "石油工程设计方案")
         set_run_font(r, ea="黑体", size=34, bold=True)
 
         p = self.doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -594,8 +532,9 @@ class Builder:
         p = self.doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.first_line_indent = Cm(0)
         p.paragraph_format.space_before = Pt(6)
-        r = p.add_run("全国石油工程设计大赛组织委员会制")
-        set_run_font(r, ea="黑体", size=14)
+        if meta.get("cover_footer"):
+            r = p.add_run(meta["cover_footer"])
+            set_run_font(r, ea="黑体", size=14)
 
     # ---------- 前置部分
     def front(self):
@@ -627,25 +566,12 @@ class Builder:
             r = p.add_run(kw if isinstance(kw, str) else "；".join(kw))
             set_run_font(r, ea="宋体", size=14)
 
-        # 原创声明
-        for _ in range(2):
+        # 原创声明不得未经确认自动编写；填写赛事要求的实际声明后才输出。
+        declaration = self.meta.get("originality_statement")
+        if declaration:
             self.doc.add_paragraph()
-        p = self.doc.add_paragraph()
-        p.paragraph_format.first_line_indent = Cm(0)
-        p.paragraph_format.line_spacing = 1.5
-        r = p.add_run("本参赛作品由团队成员独立完成，不存在剽窃、抄袭等侵权现象。"
-                      "若违反规定，自愿放弃参赛资格并承担相关责任。")
-        set_run_font(r, ea="宋体", size=12)
-        p = self.doc.add_paragraph()
-        p.paragraph_format.first_line_indent = Cm(0)
-        p.paragraph_format.space_before = Pt(24)
-        r = p.add_run("负责人签字：____________        团队成员签字：____________")
-        set_run_font(r, ea="宋体", size=12)
-        p = self.doc.add_paragraph()
-        p.paragraph_format.first_line_indent = Cm(0)
-        p.paragraph_format.space_before = Pt(12)
-        r = p.add_run("日期：______年____月____日")
-        set_run_font(r, ea="宋体", size=12)
+            self._front_para(declaration)
+            self._front_para("签字：________________    日期：________________")
 
         # 目录
         self.doc.add_page_break()
@@ -693,9 +619,12 @@ class Builder:
             r._r.getparent().remove(r._r)
         hp.paragraph_format.first_line_indent = Cm(0)
         hp.paragraph_format.tab_stops.clear_all()
-        if show_header and chapter_title:
+        if (show_header and chapter_title) or not self.release_candidate:
             hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            r = hp.add_run(chapter_title)
+            header_text = chapter_title if show_header and chapter_title else ""
+            if not self.release_candidate:
+                header_text = " | ".join(x for x in (self.draft_label, header_text) if x)
+            r = hp.add_run(header_text)
             set_run_font(r, ea="黑体", size=10.5)
             pPr = hp._p.get_or_add_pPr()
             pbdr = OxmlElement("w:pBdr")
@@ -775,9 +704,11 @@ class Builder:
         r = p.add_run(text)
         set_run_font(r, ea="黑体", size=16, bold=True)
         self._si = 0
+        self._h3_index = 0
         self._bookmark_id += 1
 
     def section(self, sec_def):
+        self._h3_index = 0
         title = sec_def.get("title", "")
         if title:
             p = self.doc.add_paragraph(style="Heading 2")
@@ -810,8 +741,9 @@ class Builder:
                 add_body_runs(p, resolve(item, self.numbering), 12)
         elif t == "h3":
             p = self.doc.add_paragraph(style="Heading 3")
-            key = b.get("num")
-            label = "%s.%s" % (self._h3_parent(), key) if key else ""
+            self._h3_index += 1
+            key = b.get("num", self._h3_index)
+            label = "%s.%s" % (self._h3_parent(), key) if self._sec_index() else ""
             text = ("%s  %s" % (label, b.get("title", ""))) if label else b.get("title", "")
             r = p.add_run(text)
             set_run_font(r, ea="黑体", size=12, bold=True)
@@ -859,14 +791,40 @@ class Builder:
         path = b.get("path")
         if not path and b.get("params"):
             path = os.path.join(self.fig_dir, "%s.png" % (b.get("key") or "fig"))
-            spec = dict(b["params"]); spec.setdefault("title", None)
-            reuse = self.meta.get("reuse_figs") and os.path.exists(path)
+            spec = dict(b["params"])
+            spec.setdefault("title", None)
             ftype = spec.get("type")
+            if ftype in SIM_TYPES:
+                import simkit as plotter
+            else:
+                import figkit as plotter
+            # 避免误用同 key 的旧图，除非 fingerprint 与文件内容均匹配。
+            from figkit import _fonts
+            payload = json.dumps({"spec": spec, "fonts": _fonts()}, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            for module_path in (plotter.__file__, os.path.join(os.path.dirname(__file__), "figkit.py")):
+                with open(module_path, "rb") as reader:
+                    payload += reader.read()
+            fingerprint = hashlib.sha256(payload).hexdigest()
+            cache_file = path + ".sha256"
+            def file_hash(name):
+                with open(name, "rb") as inp:
+                    return hashlib.sha256(inp.read()).hexdigest()
+            reuse = False
+            if self.meta.get("reuse_figs") and not self.release_candidate and os.path.isfile(path) and os.path.isfile(cache_file):
+                with open(cache_file, encoding="utf-8") as rec:
+                    reuse = rec.read().strip() == fingerprint + " " + file_hash(path)
             if not reuse:
-                if simkit and ftype in simkit.SIM_TYPES:
-                    simkit.render(spec, path)
-                elif figkit:
-                    figkit.render(spec, path)
+                # 先写临时同格式图，成功再覆盖旧缓存。
+                fd, tmp_fig = tempfile.mkstemp(suffix=".png", dir=self.fig_dir)
+                os.close(fd)
+                try:
+                    plotter.render(spec, tmp_fig, strict=self.release_candidate)
+                    os.replace(tmp_fig, path)
+                    with open(cache_file, "w", encoding="utf-8") as rec:
+                        rec.write(fingerprint + " " + file_hash(path) + "\n")
+                finally:
+                    if os.path.exists(tmp_fig):
+                        os.unlink(tmp_fig)
         if not path:
             raise ValueError("图 %s 缺少 path 或 params" % b.get("key"))
         if not os.path.isabs(path):
@@ -881,6 +839,8 @@ class Builder:
         p.add_run().add_picture(path, width=Cm(width))
         cap = self.doc.add_paragraph(style="Caption Fig")
         text = resolve(b.get("caption", ""), self.numbering)
+        if b.get("params", {}).get("type") in SIM_TYPES and "示意" not in text:
+            text += "（示意，非实测/数值模拟结果）"
         lbl = self.numbering.fig.get(b.get("key"), "")
         r = cap.add_run(("%s  %s" % (lbl, text)).strip())
         set_run_font(r, size=CAP_PT)
@@ -1004,7 +964,9 @@ class Builder:
         self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
     def references(self):
-        refs = self.spec.get("references") or []
+        refs = list(self.spec.get("references") or [])
+        for key, entry in self.spec.get("sources", {}).items():
+            refs.append("%s | %s | %s" % (key, entry["title"], entry["locator"]))
         if not refs:
             return
         self._new_body_section("参考文献", first=False)
@@ -1031,29 +993,67 @@ class Builder:
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="生成 Word 草稿或通过门禁的正式候选稿（仍需人工复核）")
     ap.add_argument("blueprint")
     ap.add_argument("-o", "--output", default=None)
-    ap.add_argument("--check-refs", action="store_true", help="只输出蓝图交叉引用 JSON 报告，不生成 Word 或图片")
+    ap.add_argument("--check-refs", action="store_true", help="兼容旧 CLI：只输出交叉引用 JSON")
+    ap.add_argument("--check", action="store_true", help="只输出结构与来源 JSON")
+    ap.add_argument("--release", action="store_true", help="启用正式候选稿门禁")
+    ap.add_argument("--force", action="store_true", help="允许覆盖已有输出文件")
     args = ap.parse_args()
-    if args.check_refs and args.output:
-        ap.error("--check-refs 不支持 -o；可将 stdout 重定向为 JSON 文件")
+    if (args.check_refs or args.check) and args.output:
+        ap.error("只读检查不支持 -o；可将 stdout 重定向为 JSON")
+    if args.check_refs and (args.check or args.release):
+        ap.error("--check-refs 与 --check/--release 不同时使用")
     path = os.path.abspath(args.blueprint)
     try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            spec = json.load(f)
+        spec = load(path)
     except (ValueError, OSError) as exc:
-        if not args.check_refs:
-            raise
-        print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        if args.check_refs or args.check:
+            print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        else:
+            print("ERROR: %s" % exc, file=sys.stderr)
         return 2
     if args.check_refs:
         report = crossref_report(spec)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report["errors"] else 0
-    out = args.output or os.path.splitext(path)[0] + ".docx"
-    Builder(spec, os.path.dirname(path), out).render(out)
-    print("OK: %s" % out)
+    spec, report = prepare(spec, os.path.dirname(path), release=args.release)
+    if args.check:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 1 if report["errors"] else 0
+    if report["errors"]:
+        for e in report["errors"]:
+            print("ERROR %s: %s" % (e["path"], e["message"]), file=sys.stderr)
+        return 1
+    if report["warnings"]:
+        for e in report["warnings"][:10]:
+            print("WARN %s: %s" % (e["path"], e["message"]), file=sys.stderr)
+        print("WARN: 共 %d 项，运行 --check 查看完整结果" % len(report["warnings"]), file=sys.stderr)
+    out = os.path.abspath(args.output or os.path.splitext(path)[0] + ".docx")
+    if os.path.exists(out) and not args.force:
+        print("ERROR: %s 已存在；使用 --force 明确覆盖" % out, file=sys.stderr)
+        return 1
+    if out == path or not out.lower().endswith(".docx"):
+        print("ERROR: 输出必须是不同于蓝图的 .docx 文件", file=sys.stderr)
+        return 1
+    spec.setdefault("meta", {})["_release_candidate"] = args.release
+    fd, temp = tempfile.mkstemp(prefix=".proposal-", suffix=".docx", dir=os.path.dirname(out))
+    os.close(fd)
+    try:
+        Builder(spec, os.path.dirname(path), temp).render(temp)
+        if args.force:
+            os.replace(temp, out)
+        else:
+            os.link(temp, out)
+    except (ValueError, OSError, TypeError, KeyError, ImportError, IndexError) as exc:
+        print("ERROR: Word/图表生成失败：%s" % exc, file=sys.stderr)
+        return 1
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+    print("OK: %s (%s)" % (out, "正式候选稿，待人工复核" if args.release else "草稿"))
+    return 0
 
 
 if __name__ == "__main__":

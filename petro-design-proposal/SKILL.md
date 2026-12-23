@@ -1,155 +1,53 @@
 ---
 name: petro-design-proposal
-description: 编写中国石油工程设计大赛（及同类油气田开发方案竞赛）的方案设计文档。输入赛题基础信息与组别（综合组/单项组），输出章节蓝图、计算与工程配图，并装配成排版规整、图文并茂的 Word 成稿，附自动质检。Use when the user mentions 石油工程设计大赛、综合组、单项组、油气田开发方案、开发方案设计、方案编制、井网/钻完井/采气/地面工程方案成稿、方案配图与排版。
+description: 编写、修订及质检中国石油工程设计大赛或同类油气田开发方案竞赛的 Word 方案。依据用户提供的赛题、各专业计算和能追溯来源的数据，生成项目蓝图、专业图表、分章编号成稿与质检报告。适用于综合组、油气藏、钻完井、采油气、地面工程单项组；不把教学示意图或通用假设当作真实成果。
 ---
 
-# 石油工程设计大赛方案编写
+# 石油工程设计方案
 
-## 交付物
+目标是把真实分析结果组织成可复核、可修改的竞赛设计文档。接手已有文件时保留有效结构及数字，先定位目标变更，不强制重建整书。
 
-一次完整任务产出：
+## 1. 确定任务类型
 
-1. `blueprint.json` —— 全书章节、段落、图表、公式的唯一数据源（格式见 `references/blueprint-schema.md`）。
-2. `figs/*.png` —— 300 dpi、统一风格的工程图。
-3. `方案.docx` —— 封面、作品简介、自动目录、页眉页脚、三线表、自动编号图表。
-4. `qa_report.txt` —— `check_docx.py` 质检结果，要求 ERROR 0。
-5. 可选 `方案.pdf` —— 用 Word 更新域后导出。
+- **完整新项目**：从赛题及最新官方格式要求提取组别、题目、交付范围、匿名要求、截止时间。按适用章节建立真实空白蓝图。
+- **修订现有项目**：先核对已有蓝图、数据卡、图和成稿；以其为基线，记录改动及受影响章节。缺少旧稿时不声称已经比较。
+- **图表/排版/质检**：只执行所需阶段，不要求用户提供整套赛题。已有计算/模型结果可直接导入。
+- **功能演示**：使用 `assets/blueprint.example.json` 或显式 `--demo`。演示数据不进入真实项目。
 
-## 硬性底线
+若组别影响交付物而资料不能确定，只问必要问题。综合组读 [综合结构](references/structure-comprehensive.md)；单项组读 [单项结构](references/structure-single.md)。这些是参考，不是必须达到的页数和图表数量，以当届赛题及格式为准。
 
-- **排版规整**：所有格式由 `build_docx.py` 生成，参数见 `references/formatting-spec.md`。不手工调格式。
-- **图文并茂**：综合组 150–200 图 / 180–220 表，单项组 40–60 图 / 50–80 表；每 2–3 页至少 1 个图表；图必须是 Origin 风格或仿真结果图，不能用 Excel 默认样式凑数。
-- **编号唯一**：标题、图、表、公式全部自动编号；正文引用只用 `[[fig:key]]`、`[[tab:key]]`、`[[eq:key]]`。
-- **数字自洽**：井数、井深、产量、压力、投资五组参数全书唯一，跨章节接口必须对齐。
-- **有据可依**：每个结论后面跟数据、公式或图表；没有依据的内容标注"假设"并说明理由。
+## 2. 资料、参数与计算
 
-## 第一步：判定组别
+有题面、原始数据及用户提供的分析时，先登记来源：具体文件和页码、表/单元格、URL 或计算记录与版本。采用 [蓝图工作流](references/workflow-v2.md) 的 `sources` 与 `parameters`，允许 confirmed（有据）、calculated（计算）、assumption（假设）、pending（待补）、not_applicable（不适用）。计算写方法、输入、单位与来源；假设写理由，留待复核。缺少资料时不编造软件运行、拟合误差、工程量、文献、官方规范或签名声明。仿真结果需来自实际模型输出；simkit 仅作明确标注的教学示意。竞赛材料不能直接当作现场设计或安全签核。
 
-| | 综合组 | 单项组 |
-|---|---|---|
-| 范围 | 油气藏 + 钻完井 + 采油（气）+ 地面 + HSE + 经济评价 | 四项中任选一项，做深 |
-| 篇幅 | 450–550 页，15–20 万字 | 80–130 页，4–6 万字 |
-| 章节 | 统一 6 章 + 附录（总论/油气藏/钻完井/采油气/地面/HSE经济/附录），每章分节、独立页眉 | 依据与接口 + 5–8 章专业设计 + 投资/结论 + 附录 |
-| 图/表 | 150–200 / 180–220 | 40–60 / 50–80 |
-| 关键 | 总分总、四专业闭环、总论一页看懂 | 输入输出边界、方案比选、计算深度、专业图纸 |
+先做专业接口表：井数/井型/井深、产量口径、压力温度、工程量、成本。关键参数用 `{{param:key}}`（含单位）或 `{{value:key}}`（原始值）引用同一登记项；不同情景、时点、计量基准分开命名。
 
-若用户未说明组别，先问一句"综合组还是单项组"；仍不明确则按综合组处理，并在蓝图里注明。
-
-## 第二步：赛题解码（不跳过）
-
-把用户给的赛题信息整理成**数据卡**，缺失项写"假设值"并注明依据。至少覆盖：
-
-- 区位、地貌、气候、交通、水源、环保敏感区。
-- 构造位置、地层、储层岩性/孔渗/裂缝/非均质、气水关系。
-- 流体组分、H2S/CO2、地层水矿化度、PVT。
-- 温度、压力、压力系数、地温梯度、三压力。
-- 现有井数、井深、试油试采、邻井复杂。
-- 地面条件：管网、处理厂、外输、征地。
-- 交付要求：产能规模、稳产期、采收率、投资上限、格式与页数。
-
-**先算后写**：储量、可采储量、井数、单井产量、稳产期、投资、IRR 这些数必须先在数据卡里算出来，正文只引用，不在不同章节重复推导。
-
-## 第三步：选蓝图
-
-- 综合组：读 `references/structure-comprehensive.md`，按 7 章表逐节落地。
-- 单项组：读 `references/structure-single.md`，选对应专业的分章表。
-
-先把章节骨架写进 `blueprint.json`（只有 `title`，没有 `blocks`），确认无缺节后再写内容。
-
-## 第四步：先定图表，再写正文
-
-每节动笔前先列：本节要回答什么问题 → 用哪张图/表回答 → 数据从哪来。
-
-- 图型从 `references/figure-catalog.md` 选，优先用 `figkit` 已实现的类型。
-- 关键决策（开发方式、井型、井网、完井、改造、脱水、脱硫）必须配一张比选矩阵表。
-- 参数优选必须配敏感性曲线，并标出推荐值。
-- 没有数据时，先跑简化计算或数模/解析公式得到数据，**不允许用装饰性示意图凑数**。
-
-## 第五步：按五段式写每节
-
-结论 → 依据 → 方法 → 结果 → 接口。详细句式和模板见 `references/writing-patterns.md`。
-
-- 每节 300–1200 字；一段只说一件事。
-- 不写教科书定义，不写"随着我国经济发展"。
-- 图后必须有一句解读；表后必须有一句结论。
-- 总论只写"做了什么、结果多少、为什么"，细节留给后续章节。
-
-## 第六步：生成配图与成稿
-
-完整 500 页级方案先用生成器铺出全书骨架，再逐章替换为赛题分析结果：
+## 3. 蓝图、图表与正文
 
 ```bash
-python <skill>/scripts/fullbook.py -o blueprint.json
-python <skill>/scripts/build_docx.py blueprint.json -o 方案.docx
+python <skill>/scripts/fullbook.py --group comprehensive --title "真实赛题" -o blueprint.json
+python <skill>/scripts/blueprint_workflow.py check blueprint.json
 ```
 
-`fullbook.py` 生成 6 章、100+ 节、300+ 图表的蓝图骨架；`build_docx.py` 负责官方封面、每章独立页眉、1.25 倍行距、自动目录、图表公式编号与三线表。
+组别值：`comprehensive`、`reservoir`、`drilling`、`production`、`surface`。不要用 --demo 初始化真实赛题。
 
-- 图 block 带 `params` 时自动出图到 `figs/`；也支持 `path` 引用外部图片。
-- 构建脚本自动完成：封面、作品简介、罗马页码前置、自动目录域、章前分页、三级标题编号、图表编号、交叉引用替换、三线表、页眉页脚、公式编号、参考文献悬挂缩进。
-- 打开 Word 后按 Ctrl+A → F9 更新目录（设置里已开启打开时自动更新）。
+按章写节：结论、依据、分析方法、结果、上下游接口，具体写法见 [写作风格](references/writing-style.md) 和 [论证模式](references/writing-patterns.md)。先保证真实论证和可追溯，不靠重复小节/图表堆篇幅。关键选择尽量比较候选方案及边界条件；自身不是独立计算工具，不凭空产生结论。图表按实际用处增减，采用 [图型目录](references/figure-catalog.md) 或真实软件导出图。编号用 `[[fig:key]]`、`[[tab:key]]`、`[[eq:key]]`，不要手填编号。
 
-## 第七步：质检
+结构、block 支持及例子见 [蓝图格式](references/blueprint-schema.md)；来源、参数令牌、预检见 [新版工作流](references/workflow-v2.md)。
+
+## 4. 构建和交付
 
 ```bash
-python <skill>/scripts/check_docx.py 方案.docx > qa_report.txt
+python <skill>/scripts/build_docx.py blueprint.json --check
+python <skill>/scripts/build_docx.py blueprint.json -o 草稿.docx
+python <skill>/scripts/blueprint_workflow.py check blueprint.json --release > preflight.json
+python <skill>/scripts/build_docx.py blueprint.json --release -o 候选稿.docx
+python <skill>/scripts/check_docx.py 候选稿.docx > qa_report.txt
+python <skill>/scripts/check_style.py 候选稿.docx
 ```
 
-要求 ERROR 0；WARN 逐条判断。再运行目视检查：
+--release 是结构与来源登记门禁，不是工程、学术诚信、官方规则或视觉质量认证。空章/待补参数/缺失来源/演示项目不能通过。默认输出带草稿标记；未补齐的资料保留待补清单，不伪装成最终成稿。文件已存在时默认拒绝覆盖；只有用户允许覆盖才加 --force。
 
-```bash
-python <skill>/scripts/render_check.py 方案.docx --pages 1-12,30,60
-```
+核对 [排版参考](references/formatting-spec.md) 与当届官方模板的差异；不自动声明组织委员会制、不自动代表作者签原创承诺。Word 与 PDF 页码需实际更新域和渲染；使用 [质检清单](references/qa-checklist.md) 做公式、数值、内容、视觉和提交复核。如果没有 Windows+Word，诚实说明目录/页码/最终版式仍未实测。只有人工或用户明确确认完成的检查才说明已通过。
 
-按 `references/qa-checklist.md` 完成 A–E 五项：自动化、目视、数字审计、内容审计、提交审计。
-
-## 写作纪律
-
-1. **一个数字只出现一次权威值**，其他章节引用它，不重新取整。
-2. **方案比选必须有淘汰理由**：不能只写"推荐方案A"，要写"B 因投资高 18%、C 因施工风险高被淘汰"。
-3. **图与正文结论一致**：图上最优 800 m，正文就不能写 1000 m。
-4. **单位统一**：10⁴ m³/d、MPa、mD、℃、万元；数字与单位间留空格。
-5. **不抄参考稿的缺陷**：图表重复编号、四部分各自从第1章开始、标题跳级、有图无题、大段定义。
-6. **创新点要落地**：每条创新点对应一项具体工艺/参数/流程改进，并给出效果数字。
-
-## 语言风格（硬性）
-
-- 先读 `references/writing-style.md`。正文按工程报告写，不按"本节/本章/针对/在……方面"的模板写。
-- 禁止段落：`本节依据……采用……方法`、`针对"X"，调研了……`、`在方案比选中，以……五个维度`、`质量控制上……`、`综上……`、`从全生命周期看……`、`技术现状方面……`、`经济影响方面……`、`标准规范方面……`、`保障措施方面……`。
-- 每段至少含一个具体信息：数值、层位、井号、标准号、软件名、图表编号；没有就删。
-- 结构可以五段，语言不能五段一个腔；相邻段落不得使用相同开头。
-- 页数只能来自数据、图表、附录计算表，不能靠重复段落灌水。500 页方案应有 100 页以上的逐井/逐段/计算附录。
-- 交付前运行：
-
-```bash
-python <skill>/scripts/check_style.py 方案.docx
-```
-
-AI 腔计数必须 ≤10；重复≥3 次的段落为 0。
-
-## 常见返工原因
-
-- 蓝图没有先定图表，写到一半发现无图可用 → 回到第四步补图表清单。
-- 总论与分章数字不一致 → 用参数联动表逐项核对。
-- 图太小、字太密 → 拆图或改表格，单图不超过 4 条曲线。
-- 页数不够 → 优先补方案比选、敏感性分析、计算附录，不要灌水定义。
-- 目录页码不对 → 在 Word 中更新域后再导出 PDF。
-
-## 资源
-
-- `references/structure-comprehensive.md`：综合组章节树、每节要点、图表与接口。
-- `references/structure-single.md`：四个单项方向的章节树。
-- `references/writing-patterns.md`：结构、比选矩阵、经济公式、风险表、参考稿优缺点。
-- `references/writing-style.md`：工程报告语体、AI 腔清单、改写示例、自检清单。
-- `references/figure-catalog.md`：图型清单、参数、章节配置、配图规范。
-- `references/formatting-spec.md`：页面、字体、标题、图表、公式、页眉页脚、参考文献。
-- `references/blueprint-schema.md`：blueprint.json 完整格式与写作顺序。
-- `references/qa-checklist.md`：自动化 + 目视 + 数字/内容/提交审计。
-- `scripts/figkit.py`：24 类 Origin 风格工程图工厂。
-- `scripts/simkit.py`：15 类仿真/数值模拟风格图（三维地质模型、压力场、裂缝网络、历史拟合等）。
-- `scripts/fullbook.py`：由数据卡生成 500 页级完整蓝图（6 章、100+ 节）。
-- `scripts/build_docx.py`：蓝图 → Word 装配器。
-- `scripts/check_docx.py`：编号、引用、图表密度、标题层级质检。
-- `scripts/check_style.py`：AI 腔与重复段落检查。
-- `scripts/render_check.py`：Word 更新域 → PDF → 页面 PNG，供目视检查。
-- `assets/blueprint.example.json`：可直接运行的最小示例。
+交付实际生成的蓝图、图件、Word、预检和文档质检报告；PDF 仅在实际生成时交付。列出未解决的数据和待人工审项。保留已有稿件，除非用户要求覆盖或替换。

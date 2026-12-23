@@ -7,11 +7,13 @@
 import os
 import math
 import inspect
+from functools import lru_cache
 import warnings
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Rectangle, Circle
 from matplotlib.lines import Line2D
 
@@ -23,12 +25,32 @@ LITH = {
     "煤": ("#4A4A4A", "**"), "盐岩": ("#F5F5F5", ".."), "砾岩": ("#D9B38C", "O"),
 }
 
+@lru_cache(maxsize=1)
+def _fonts():
+    custom = os.environ.get("PETRO_CJK_FONT")
+    preferred = []
+    if custom:
+        font_manager.fontManager.addfont(custom)
+        preferred.append(font_manager.FontProperties(fname=custom).get_name())
+    available = {f.name for f in font_manager.fontManager.ttflist}
+    cjk = ["SimSun", "Songti SC", "Noto Serif CJK SC", "Noto Sans CJK SC",
+           "Microsoft YaHei", "PingFang SC", "Source Han Serif SC", "WenQuanYi Zen Hei"]
+    found = preferred + [name for name in cjk if name in available and name not in preferred]
+    if not found:
+        # FreeType may expose a multi-language TTC collection by its first
+        # face (often JP), even when fontconfig also lists SC.
+        found = [name for name in ("Noto Serif CJK JP", "Noto Sans CJK JP") if name in available]
+        if found:
+            warnings.warn("仅发现 CJK 合集的其它地区字体；请复核汉字字形，正式版建议指定简体中文字体", RuntimeWarning)
+    if not found:
+        warnings.warn("未找到已知中文字体；请安装 Noto Serif CJK SC 或宋体并检查实际图中文字", RuntimeWarning)
+    return found + ["Times New Roman", "DejaVu Serif", "DejaVu Sans"] if "Times New Roman" in available else found + ["DejaVu Serif", "DejaVu Sans"]
+
+
 def _setup():
-    warnings.filterwarnings("ignore", message="Glyph .* missing")
-    warnings.filterwarnings("ignore", message=".*does not have a glyph.*")
     plt.rcParams.update({
-        "font.family": "serif",
-        "font.serif": ["SimSun", "Times New Roman"],
+        "font.family": _fonts(),
+        "font.serif": _fonts(),
         "axes.unicode_minus": False,
         "mathtext.fontset": "stix",
         "font.size": 9,
@@ -571,13 +593,15 @@ FIG_TYPES = {
     "contour_map": contour_map, "pie_breakdown": pie_breakdown,
 }
 
-def render(spec, out_path):
-    """spec: {"type": "...", ...kwargs}，未识别的参数会被丢弃并提示。"""
+def render(spec, out_path, strict=False):
+    """strict 模式拒绝未识别参数；普通模式保持历史警告行为。"""
     spec = dict(spec)
     fn = FIG_TYPES[spec.pop("type")]
-    accepted = set(inspect.signature(fn).parameters)
+    accepted = set(inspect.signature(fn).parameters) - {"path"}
     dropped = [k for k in spec if k not in accepted]
     if dropped:
+        if strict:
+            raise ValueError("%s 不支持的参数: %s" % (fn.__name__, ", ".join(dropped)))
         print("WARN: %s 不支持的参数已忽略: %s" % (fn.__name__, ", ".join(dropped)))
         for k in dropped:
             spec.pop(k)

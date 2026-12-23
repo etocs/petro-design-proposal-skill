@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-"""fullbook — 由数据卡生成 500 页级综合组方案蓝图。
+"""fullbook — 初始化真实项目蓝图；--demo 仅生成旧版演示。
 
 用法:
     python fullbook.py -o blueprint.json
 
-生成的是“可直接成稿的完整骨架 + 示例数据”，正式参赛时把 FACTS 中的
-工程判断替换为赛题真实分析结果即可；图表由 figkit/simkit 按参数重绘。
+默认生成空白真实蓝图。旧版示例只通过 --demo 生成并标为演示数据。
 """
 import argparse
 import json
 import os
+import sys
+from blueprint_workflow import GROUPS, scaffold, _write_json
 
 F = dict(
     block="MX区块", layer="MK组", depth=4500, pressure=75.7, pgrad=1.55, temp=142,
@@ -366,45 +367,6 @@ CH_TITLES = {
     1: "总论", 2: "油气藏工程方案", 3: "钻完井工程方案",
     4: "采油气工程方案", 5: "地面工程方案", 6: "HSE与经济评价",
 }
-
-
-def tab_detail(title, ch):
-    rows_by_ch = {
-        2: [["含气面积", "38.6", "km²"], ["有效厚度", "26.4", "m"], ["平均孔隙度", "4.6", "%"],
-            ["平均渗透率", "0.85", "mD"], ["含气饱和度", "62.5", "%"], ["地层压力", "75.7", "MPa"],
-            ["压力系数", "1.55", "—"], ["地层温度", "142", "℃"], ["气水界面", "-4385", "m"],
-            ["地质储量", "126.4", "10⁸ m³"], ["采收率", "32.5", "%"], ["井距", "800", "m"],
-            ["水平段长", "1200", "m"], ["裂缝半长", "120", "m"], ["改造段数", "12", "段"],
-            ["单井配产", "12.0", "10⁴ m³/d"], ["稳产期", "6", "a"], ["峰值年产", "0.73", "10⁸ m³"]],
-        3: [["完钻井深", "4685", "m"], ["水平段长", "1200", "m"], ["造斜点", "3860", "m"],
-            ["造斜率", "3.2", "°/30m"], ["生产套管", "177.8", "mm"], ["技术套管", "244.5", "mm"],
-            ["钻井液密度", "1.10～1.76", "g/cm³"], ["井口压力等级", "70", "MPa"],
-            ["钻井周期", "42", "d"], ["单井成本", "1180", "万元"], ["固井质量", "合格", "—"],
-            ["井控等级", "一级", "—"], ["水泥返高", "地面", "—"], ["套管钢级", "P110", "—"],
-            ["最小安全系数", "1.38", "—"], ["钻机型号", "ZJ70D", "—"], ["井场井数", "12", "口"],
-            ["批钻总工期", "14", "月"]],
-        4: [["完井方式", "套管射孔", "—"], ["油管尺寸", "88.9", "mm"], ["射孔孔密", "16", "孔/m"],
-            ["射孔相位", "60", "°"], ["酸压段数", "12", "段"], ["缝长", "120", "m"],
-            ["缝高", "60", "m"], ["导流能力", "30", "D·cm"], ["酸液体系", "交联酸", "—"],
-            ["排量", "4.5～6.0", "m³/min"], ["井口压力", "32", "MPa"], ["井口温度", "65", "℃"],
-            ["临界携液", "8.2", "10⁴ m³/d"], ["泡排剂浓度", "0.3", "%"], ["缓蚀剂浓度", "50", "mg/L"],
-            ["单井采气投资", "620", "万元"], ["生产管柱材质", "13Cr", "—"], ["设计寿命", "20", "a"]],
-        5: [["集气规模", "20", "10⁴ m³/d"], ["支线管径", "DN150", "—"], ["干线管径", "DN300", "—"],
-            ["设计压力", "10", "MPa"], ["总压降", "3.8", "MPa"], ["末端压力", "28.2", "MPa"],
-            ["末端温度", "47", "℃"], ["脱硫方法", "MDEA", "—"], ["净化气H₂S", "<20", "mg/m³"],
-            ["脱水方法", "TEG", "—"], ["外输露点", "<-10", "℃"], ["硫回收率", "99.2", "%"],
-            ["污水处理量", "310", "m³/d"], ["回注压力", "25", "MPa"], ["自控方式", "DCS+SCADA", "—"],
-            ["地面投资", "6.4", "亿元"], ["占地", "86", "亩"], ["供电等级", "二级", "—"]],
-        6: [["总投资", "28.6", "亿元"], ["钻井投资", "14.16", "亿元"], ["采气投资", "7.44", "亿元"],
-            ["地面投资", "6.4", "亿元"], ["预备费", "0.6", "亿元"], ["操作成本", "0.62", "元/m³"],
-            ["气价", "1.65", "元/m³"], ["折现率", "8", "%"], ["税后IRR", "9.8", "%"],
-            ["NPV", "5.42", "亿元"], ["回收期", "7.2", "a"], ["盈亏平衡气价", "1.32", "元/m³"],
-            ["可记录事故率", "0", "—"], ["污水回注率", "100", "%"], ["放空回收率", "≥95", "%"],
-            ["生态恢复率", "100", "%"], ["HSE投入", "0.42", "亿元"], ["评价期", "15", "a"]],
-    }
-    rows = rows_by_ch.get(ch, rows_by_ch[2])
-    return T("%s关键参数明细" % title, ["参数", "取值", "单位"], rows, [7.0, 5.0, 3.0],
-             "参数口径与正文一致，取值依据见本节分析。")
 
 
 def tab_detail(title, ch):
@@ -1043,7 +1005,7 @@ def build():
 
     spec = {
         "meta": {
-            "competition": "全国石油工程设计大赛", "short_title": "全国石油工程设计大赛",
+            "mode": "demo", "competition": "全国石油工程设计大赛（示例）", "short_title": "全国石油工程设计大赛",
             "category": "综合组", "title": "MX区块碳酸盐岩气藏开发方案设计",
             "unit": F["unit"], "team_name": F["team"], "leader": "张三",
             "contact": "138-0000-0000", "advisor": "赵教授", "advisor_contact": "139-0000-0000",
@@ -1072,17 +1034,29 @@ def build():
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("-o", "--output", default="blueprint_full.json")
+    ap = argparse.ArgumentParser(description="初始化真实项目蓝图；默认不写入示例工程数字")
+    ap.add_argument("-o", "--output", default=None)
+    ap.add_argument("--group", choices=GROUPS, default="comprehensive")
+    ap.add_argument("--title", default="")
+    ap.add_argument("--competition", default="")
+    ap.add_argument("--demo", action="store_true", help="显式选择旧版综合组演示数据（不可作为正式稿）")
+    ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
-    spec = build()
-    with open(args.output, "w", encoding="utf-8") as f:
-        json.dump(spec, f, ensure_ascii=False, indent=2)
-    nsec = sum(len(c["sections"]) for c in spec["chapters"])
-    nfig = sum(1 for c in spec["chapters"] for s in c["sections"] for b in s["blocks"] if b["type"] == "fig")
-    ntab = sum(1 for c in spec["chapters"] for s in c["sections"] for b in s["blocks"] if b["type"] == "table")
-    print("OK: %s | %d chapters, %d sections, %d figures, %d tables" % (args.output, len(spec["chapters"]), nsec, nfig, ntab))
+    if args.demo and args.group != "comprehensive":
+        ap.error("旧版演示只支持 comprehensive；其他组别用空白蓝图")
+    spec = build() if args.demo else scaffold(args.group, args.title, args.competition)
+    out = args.output or ("blueprint_demo.json" if args.demo else "blueprint.json")
+    try:
+        _write_json(out, spec, args.force)
+    except (OSError, ValueError) as exc:
+        print("ERROR: %s" % exc, file=sys.stderr)
+        return 2
+    if args.demo:
+        print("OK: %s（演示数据，不可当作真实成果）" % out)
+    else:
+        print("OK: %s（%s，真实项目空白蓝图）" % (out, GROUPS[args.group]))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

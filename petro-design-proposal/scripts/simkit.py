@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """simkit — 仿真/数值模拟风格图件。
 
-用于没有 Petrel/CMG/Meyer 原始截图时，生成接近软件出图风格的结果图：
+生成教学示意图，不模拟商业软件或实测成果：
 三维地质模型、压力/饱和度场、裂缝网络、压裂裂缝、井周应力、微地震、历史拟合等。
-所有图仅表达计算结果，不替代真实软件导出图；蓝图 note 中应注明"模拟结果示意"。
+部分数据由简化公式或随机数生成，不是特定赛题验证结果；正式稿中只可用明确标记的示意图。
 """
 import os
 import numpy as np
@@ -411,12 +411,15 @@ SIM_TYPES = {
 }
 
 
-def render(spec, out_path):
+def render(spec, out_path, strict=False):
     import inspect
     spec = dict(spec)
     fn = SIM_TYPES[spec.pop("type")]
-    accepted = set(inspect.signature(fn).parameters)
-    for k in [k for k in spec if k not in accepted]:
+    accepted = set(inspect.signature(fn).parameters) - {"path"}
+    dropped = [k for k in spec if k not in accepted]
+    if strict and dropped:
+        raise ValueError("%s 不支持的参数: %s" % (fn.__name__, ", ".join(dropped)))
+    for k in dropped:
         print("WARN: %s 不支持的参数已忽略: %s" % (fn.__name__, k))
         spec.pop(k)
     return fn(out_path, **spec)
