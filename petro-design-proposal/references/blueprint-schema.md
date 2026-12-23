@@ -153,3 +153,37 @@
 - 单项组：约 8 章、30–40 节、30–50 个图 block、40–60 个表 block，正文 3–5 万字。
 
 一次生成完整蓝图不现实：按章分批写 JSON 片段，再合并。每写完一章就跑一次构建，检查图与编号。
+
+## 数据卡与提交门禁（新版）
+
+`fullbook.py` 默认只生成资料待填的工作稿。可用 `--category comprehensive|reservoir|drilling|production|surface`。若已有参数，`--data-card facts.json` 合并到蓝图的数据卡；后续统一编辑蓝图。
+
+```json
+{
+  "meta": {"document_status": "draft", "title": "项目名称"},
+  "data_card": {
+    "well_count": {
+      "label": "设计井数",
+      "value": 7,
+      "unit": "口",
+      "status": "verified",
+      "source": "赛题资料.pdf，第2页，表1"
+    },
+    "wellhead_pressure": {
+      "label": "井口压力",
+      "value": null,
+      "unit": "MPa",
+      "status": "missing",
+      "source": ""
+    }
+  }
+}
+```
+
+上例为格式说明；不代表真实工程数据。状态：`verified`（原始资料已核实）、`calculated`（有计算过程可追溯）、`assumed`（假设，需 `rationale`）、`missing`（值为 null）。前两类须有 `source`。正文、说明及表格字符串内写 `[[data:well_count]]`，生成时统一替换为“7 口”；`[[data:well_count:source]]` 和 `[[data:well_count:status]]` 引用出处及状态。假设值带“（假设）”。这些 token 不用于数值绘图参数，绘图应直接载入权威计算结果。未注册 key 预检报错。
+
+- `meta.document_status` 可为 draft（工作稿）、demo（演示稿）、final（已核实待提交）。旧蓝图未标记时按工作稿处理。
+- `--check` 检查字段、表格维度、图片存在性、数据卡与图表公式引用，报告 errors/warnings/targets/references/used_data，不生成 Word 或图片。
+- `--check --final` 或 `--final` 增加提交门禁：须明确 final、具有数据卡、说明和文献来源、无未决值及占位符，所有图表公式须有 `source`，禁止内置合成仿真图及未经验证的缓存复用。不适用的预置数据项可在资料清单审查后删除。标记 final 的蓝图即使不传 `--final` 也执行严格检查。
+- 图表 `source` 会出现在成稿，实际数模图用 `path` 引用已导出的真实结果并说明计算模型、工况与来源。`simkit` 合成图只可用于工作稿/演示稿。
+- 模板的版式目标和自动检查结果不能证明设计、单位或计算正确，更不能证明满足真实工程规范。保留人工审查记录。

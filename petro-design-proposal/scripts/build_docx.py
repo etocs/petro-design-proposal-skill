@@ -20,14 +20,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-try:
-    import figkit
-except Exception:                                            # pragma: no cover
-    figkit = None
-try:
-    import simkit
-except Exception:                                            # pragma: no cover
-    simkit = None
+from blueprint_validation import expand_data_refs, validate, SIM_TYPES
 
 PAGE_W = 21.0
 TEXT_W = 15.0
@@ -475,7 +468,6 @@ class Builder:
         self.numbering = Numbering(self.meta.get("numbering", "dot"))
         self.doc = Document()
         self.fig_dir = os.path.join(base_dir, self.meta.get("figdir", "figs"))
-        os.makedirs(self.fig_dir, exist_ok=True)
         self._bookmark_id = 100
         self._setup_page()
         setup_styles(self.doc)
@@ -522,6 +514,13 @@ class Builder:
         r = p.add_run("团队编号：%s" % meta.get("team_no", ""))
         set_run_font(r, size=12)
 
+        if meta.get("document_status") != "final":
+            preview = self.doc.add_paragraph()
+            preview.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = preview.add_run("虚构演示数据 · 不可提交" if meta.get("document_status") == "demo"
+                                else "工作稿 · 待核实 · 非提交版本")
+            set_run_font(r, ea="黑体", size=14, bold=True, color=(180, 0, 0))
+
         for _ in range(1):
             self.doc.add_paragraph()
 
@@ -556,7 +555,7 @@ class Builder:
 
         team = meta.get("team") or []
         leader = meta.get("leader") or (team[0].get("name", "") if team else "")
-        team_name = meta.get("team_name") or meta.get("title", "")[:12]
+        team_name = meta.get("team_name") or ""
         fields = [
             ("单位名称", meta.get("unit", "")),
             ("团队名称", team_name),
@@ -775,6 +774,7 @@ class Builder:
         r = p.add_run(text)
         set_run_font(r, ea="黑体", size=16, bold=True)
         self._si = 0
+        self._h3_idx = 0
         self._bookmark_id += 1
 
     def section(self, sec_def):
@@ -783,6 +783,7 @@ class Builder:
             p = self.doc.add_paragraph(style="Heading 2")
             label = "%s.%d" % (self.numbering.chapter, self._sec_index() + 1)
             self._set_sec_index(self._sec_index() + 1)
+            self._h3_idx = 0
             r = p.add_run("%s  %s" % (label, title))
             set_run_font(r, ea="黑体", size=14, bold=True)
         for b in sec_def.get("blocks", []):
@@ -810,8 +811,9 @@ class Builder:
                 add_body_runs(p, resolve(item, self.numbering), 12)
         elif t == "h3":
             p = self.doc.add_paragraph(style="Heading 3")
-            key = b.get("num")
-            label = "%s.%s" % (self._h3_parent(), key) if key else ""
+            self._h3_idx = getattr(self, "_h3_idx", 0) + 1
+            key = b.get("num", self._h3_idx)
+            label = "%s.%s" % (self._h3_parent(), key)
             text = ("%s  %s" % (label, b.get("title", ""))) if label else b.get("title", "")
             r = p.add_run(text)
             set_run_font(r, ea="黑体", size=12, bold=True)
@@ -863,9 +865,12 @@ class Builder:
             reuse = self.meta.get("reuse_figs") and os.path.exists(path)
             ftype = spec.get("type")
             if not reuse:
-                if simkit and ftype in simkit.SIM_TYPES:
+                os.makedirs(self.fig_dir, exist_ok=True)
+                if ftype in SIM_TYPES:
+                    import simkit
                     simkit.render(spec, path)
-                elif figkit:
+                else:
+                    import figkit
                     figkit.render(spec, path)
         if not path:
             raise ValueError("图 %s 缺少 path 或 params" % b.get("key"))
@@ -884,7 +889,12 @@ class Builder:
         lbl = self.numbering.fig.get(b.get("key"), "")
         r = cap.add_run(("%s  %s" % (lbl, text)).strip())
         set_run_font(r, size=CAP_PT)
-        note = b.get("note")
+        notes = [b.get("note")]
+        if isinstance(b.get("params"), dict) and b["params"].get("type") in SIM_TYPES:
+            notes.append("合成示意图（非实际工程模拟结果）")
+        if b.get("source"):
+            notes.append("来源：" + b["source"])
+        note = "；".join(str(n) for n in notes if n)
         if note:
             np_ = self.doc.add_paragraph()
             np_.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -948,7 +958,8 @@ class Builder:
                 tcPr = cell._tc.get_or_add_tcPr()
                 va = OxmlElement("w:vAlign"); va.set(qn("w:val"), "center")
                 _insert_ordered(tcPr, va, TCPR_ORDER, "vAlign")
-        note = b.get("note")
+        note = "；".join(str(n) for n in
+                          [b.get("note"), ("来源：" + b["source"]) if b.get("source") else None] if n)
         if note:
             np_ = self.doc.add_paragraph()
             np_.paragraph_format.first_line_indent = Cm(0)
@@ -978,6 +989,8 @@ class Builder:
         add_math_runs(p, b.get("text", ""), size=11)
         r = p.add_run("\t(" + lbl.strip("()") + ")")
         set_run_font(r, size=11)
+        if b.get("source"):
+            self.para("公式来源：" + resolve(b["source"], self.numbering))
 
     def callout(self, b):
         table = self.doc.add_table(rows=1, cols=1)
@@ -1026,34 +1039,74 @@ class Builder:
         self.body()
         self.doc.core_properties.title = self.meta.get("title", "")
         self.doc.core_properties.author = self.meta.get("team_no", "")
+        self.doc.core_properties.subject = "petro-design-proposal:" + self.meta.get("document_status", "draft")
         self.doc.save(out_path)
         return out_path
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="蓝图预检与 Word 装配")
     ap.add_argument("blueprint")
     ap.add_argument("-o", "--output", default=None)
-    ap.add_argument("--check-refs", action="store_true", help="只输出蓝图交叉引用 JSON 报告，不生成 Word 或图片")
-    args = ap.parse_args()
-    if args.check_refs and args.output:
-        ap.error("--check-refs 不支持 -o；可将 stdout 重定向为 JSON 文件")
+    checks = ap.add_mutually_exclusive_group()
+    checks.add_argument("--check-refs", action="store_true", help="只检查图表公式交叉引用（JSON）")
+    checks.add_argument("--check", action="store_true", help="完整结构与来源预检（JSON）；不生成文件")
+    ap.add_argument("--final", action="store_true", help="严格提交检查；拒绝示例、工作稿、未决数据与合成数模图")
+    args = ap.parse_args(argv)
+    if (args.check_refs or args.check) and args.output:
+        ap.error("检查模式不支持 -o；可将 stdout 重定向到报告文件")
+    if args.check_refs and args.final:
+        ap.error("--final 请与 --check 或正常装配并用")
     path = os.path.abspath(args.blueprint)
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
             spec = json.load(f)
     except (ValueError, OSError) as exc:
-        if not args.check_refs:
-            raise
-        print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        if args.check or args.check_refs:
+            print(json.dumps({"targets": [], "references": 0, "errors": [str(exc)]}, ensure_ascii=False))
+        else:
+            print("ERROR: %s" % exc, file=sys.stderr)
         return 2
     if args.check_refs:
-        report = crossref_report(spec)
+        expanded, data = expand_data_refs(spec)
+        report = crossref_report(expanded)
+        report["errors"] = list(dict.fromkeys(data["errors"] + report["errors"]))
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report["errors"] else 0
+
+    # A final declaration must pass strict validation even without --final.
+    declared_final = isinstance(spec, dict) and isinstance(spec.get("meta"), dict) and spec["meta"].get("document_status") == "final"
+    expanded, report = validate(spec, os.path.dirname(path), final=args.final or declared_final)
+    refs = crossref_report(expanded)
+    report["errors"] = list(dict.fromkeys(report["errors"] + refs["errors"]))
+    report["targets"] = refs["targets"]
+    report["references"] = refs["references"]
+    if args.check:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 1 if report["errors"] else 0
+    if report["errors"]:
+        for issue in report["errors"]:
+            print("ERROR: " + issue, file=sys.stderr)
+        return 1
+    for issue in report["warnings"]:
+        print("WARN: " + issue, file=sys.stderr)
     out = args.output or os.path.splitext(path)[0] + ".docx"
-    Builder(spec, os.path.dirname(path), out).render(out)
+    # The requested Word file is replaced only after a successful save.
+    import tempfile
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".docx", dir=os.path.dirname(os.path.abspath(out)), delete=False) as file:
+            tmp = file.name
+        Builder(expanded, os.path.dirname(path), out).render(tmp)
+        os.replace(tmp, out)
+    except Exception as exc:
+        print("ERROR: 装配失败：%s" % exc, file=sys.stderr)
+        return 1
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
     print("OK: %s" % out)
+    return 0
 
 
 if __name__ == "__main__":

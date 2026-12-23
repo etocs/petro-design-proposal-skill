@@ -57,9 +57,12 @@ def para_text(p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("docx")
+    ap.add_argument("--final", action="store_true", help="检查提交态标记，不接受工作稿或演示稿")
     args = ap.parse_args()
     doc = Document(args.docx)
     rep = Report()
+    if args.final and doc.core_properties.subject != "petro-design-proposal:final":
+        rep.err("版本", "文档不是经过提交模式装配的 final 版本")
 
     # ---------- 遍历，记录章节、图表题、正文 ----------
     chapter = "0"
