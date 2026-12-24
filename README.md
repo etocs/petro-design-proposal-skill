@@ -75,7 +75,16 @@ python petro-design-proposal/scripts/check_style.py 方案.docx
 python petro-design-proposal/scripts/render_check.py 方案.docx --pages 1-12
 ```
 
-最小可运行示例：`assets/blueprint.example.json`。
+最小可运行示例：`petro-design-proposal/assets/blueprint.example.json`。
+
+### 批量质检
+
+```bash
+python petro-design-proposal/scripts/check_docx.py 方案.docx --json > qa.json
+python -m unittest discover -s tests
+```
+
+输出包括各级别总数 `counts` 和包含 `level`、`where`、`message` 的 `items`。存在 ERROR 返回 1；仅有提示和警告返回 0。无 `--json` 时保留文本报告。脚本按“Caption Fig / Caption Tab / Caption / 题注”段落样式识别图表题；普通样式的手工题注请用两个空格、全角空格或制表符分隔编号与标题，以免把“图1.1显示……”等正文误识为题注。
 
 ## 目录结构 📁
 
